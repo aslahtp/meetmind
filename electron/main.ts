@@ -1642,9 +1642,10 @@ function registerIpcHandlers() {
   });
 
   ipc.handle('notion:test', async (_e, token, pageId) => {
+    const startedAt = Date.now();
     try {
       const res = await testNotionConnection(pageId, token);
-      return { ...res, success: true };
+      return { ...res, latencyMs: Date.now() - startedAt, success: true };
     } catch (err) {
       return { success: false, error: errorMessage(err) };
     }
@@ -1655,6 +1656,7 @@ function registerIpcHandlers() {
   // Generic connection test for any registered provider. `values` are the (possibly unsaved)
   // form values, so credentials can be verified before saving.
   ipc.handle('providers:test', async (_e, { kind, id, values, model }) => {
+    const startedAt = Date.now();
     try {
       const registry = registries[kind];
       if (!registry) throw new Error(`Unknown provider kind "${kind}"`);
@@ -1664,8 +1666,9 @@ function registerIpcHandlers() {
         const missing = provider.credentials.find((f) => f.required && !String((config as Record<string, unknown>)[f.configKey] ?? '').trim());
         throw new Error(`${missing?.label || 'Credentials'} is required`);
       }
-      await provider.test({ config, model: registry.resolveModel(provider, model) });
-      return { success: true };
+      const resolvedModel = registry.resolveModel(provider, model);
+      await provider.test({ config, model: resolvedModel });
+      return { success: true, model: resolvedModel, latencyMs: Date.now() - startedAt };
     } catch (err) {
       return { success: false, error: errorMessage(err) };
     }

@@ -18,6 +18,10 @@ Chronological log of notable changes to the project. Newest first. This is a hum
 - **Sarvam AI**: `saaras:v4` as the new default (with `saaras:v3` under older models), plus **Output mode** (`codemix`, `transcribe`, `translate`, `verbatim`, `translit`), **Spoken language**, and `saaras:v4` **Key terms** biasing.
 - **Google Cloud STT**: **Speech-to-Text v2 region** (`us` / `eu` multi-regions) and **Spoken language** (`Auto-detect` default for Chirp 3) options, with `chirp_2` and v1 `latest_long` kept under older models.
 
+### Changed
+
+- **Settings**: Updated the **Test connection** button (`TestAction`) across transcription engines, LLM providers, and Notion with connection/retry icons, inline round-trip latency readout (`ms`/`s`), and automatic result reset when credentials or options change.
+
 ### Fixed
 
 - **Gemini**: Configure `@google/genai` (updated to 3.6.1) to use the `v1beta` endpoint so preview models, `thinkingLevel` controls, and custom model IDs work reliably instead of hitting `v1` restrictions, send `responseMimeType: 'application/json'` in JSON mode, and retire `gemini-2.5-flash` / `gemini-2.5-pro`.

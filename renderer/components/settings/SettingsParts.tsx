@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Check, ChevronRight, ExternalLink as ExternalLinkIcon, Loader2 } from 'lucide-react';
+import { Check, ChevronRight, ExternalLink as ExternalLinkIcon, Loader2, PlugZap, RotateCw } from 'lucide-react';
 import { StatusDot } from '../ui/index';
 import { KEY_GUIDES } from './data';
 import type { Outcome } from '@shared';
@@ -136,22 +136,32 @@ export function GuideSteps({ steps, className = '' }: GuideStepsProps) {
 }
 
 // ── Test button + inline result ───────────────────────────────────────────────
+type ConnectionOutcome = Outcome<{ model?: string; latencyMs?: number }>;
+
+function formatLatency(ms: number | undefined): string | null {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return null;
+  if (ms < 1000) return `${Math.max(1, Math.round(ms))} ms`;
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
 interface TestResultProps {
-  result: Outcome | null;
+  result: ConnectionOutcome | null;
   successLabel?: string;
 }
 
 export function TestResult({ result, successLabel = 'Connected' }: TestResultProps) {
   if (!result) return null;
+  const latency = result.success ? formatLatency(result.latencyMs) : null;
   return result.success ? (
-    <span className="inline-flex items-center gap-8 text-caption text-ink" role="status">
-      <StatusDot tone="ok" />
-      {successLabel}
+    <span className="inline-flex items-center gap-8 text-caption text-ink fade-in" role="status">
+      <StatusDot tone="ok" className="proc-pop" />
+      <span>{successLabel}</span>
+      {latency && <span className="text-graphite tabular">· {latency}</span>}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-8 text-caption text-signal" role="alert">
-      <StatusDot tone="error" />
-      {result.error || 'Connection failed'}
+    <span className="inline-flex items-start gap-8 text-caption text-signal fade-in" role="alert">
+      <StatusDot tone="error" className="mt-4" />
+      <span>{result.error || 'Connection failed'}</span>
     </span>
   );
 }
@@ -160,21 +170,42 @@ interface TestActionProps {
   onClick: () => void;
   testing: boolean;
   label: React.ReactNode;
-  result: Outcome | null;
+  result: ConnectionOutcome | null;
   successLabel?: string;
+  icon?: React.ReactNode;
 }
 
-export function TestAction({ onClick, testing, label, result, successLabel }: TestActionProps) {
+export function TestAction({ onClick, testing, label, result, successLabel, icon }: TestActionProps) {
   return (
     <div className="flex flex-wrap items-center gap-16">
-      <button type="button" onClick={onClick} disabled={testing} className="btn-ghost btn-sm">
+      <button type="button" onClick={onClick} disabled={testing} className="group/test btn-ghost btn-sm">
         {testing ? (
           <>
-            <Loader2 size={14} strokeWidth={2} className="spinner" />
+            <Loader2 size={14} strokeWidth={2} className="spinner" aria-hidden="true" />
             Testing…
           </>
+        ) : result ? (
+          <>
+            <RotateCw
+              size={14}
+              strokeWidth={1.75}
+              className="transition-transform duration-200 group-hover/test:rotate-45"
+              aria-hidden="true"
+            />
+            {label}
+          </>
         ) : (
-          label
+          <>
+            {icon || (
+              <PlugZap
+                size={14}
+                strokeWidth={1.75}
+                className="transition-transform duration-150 group-hover/test:scale-110"
+                aria-hidden="true"
+              />
+            )}
+            {label}
+          </>
         )}
       </button>
       <TestResult result={result} successLabel={successLabel} />

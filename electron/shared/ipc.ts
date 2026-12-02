@@ -133,6 +133,13 @@ export interface StorageSummary {
 export interface NotionTestResult {
   type?: 'page' | 'database';
   id?: string;
+  latencyMs?: number;
+}
+
+/** `providers:test`: the verified model ID and round-trip time on success. */
+export interface ProviderTestResult {
+  model?: string;
+  latencyMs?: number;
 }
 
 export interface StorageCleanupCounts {
@@ -234,7 +241,7 @@ export interface IpcInvokeMap {
 
   // Providers and prompts
   'providers:list': Handler<[], ProviderDescriptors>;
-  'providers:test': Handler<[options: ProviderTestInput], Outcome>;
+  'providers:test': Handler<[options: ProviderTestInput], Outcome<ProviderTestResult>>;
   'gemini:default-system-prompt': Handler<[], string>;
   'gemini:default-md-system-prompt': Handler<[], string>;
 

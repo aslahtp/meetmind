@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AudioWaveform, BrainCircuit, LifeBuoy } from 'lucide-react';
 import { PasswordField, TextField, StatusDot, AvatarTile } from '../../ui/index';
 import type { LucideIcon } from 'lucide-react';
-import type { CredentialField, ProviderDescriptors, ProviderKind, Outcome } from '@shared';
+import type { CredentialField, ProviderDescriptors, ProviderKind, Outcome, ProviderTestResult } from '@shared';
 import { errorMessage } from '../../../lib/errors';
 import type { FormChange, ProviderFieldKey, SettingsForm } from '../types';
 import { SettingsGroup, KeyGuide, TestAction, RadioCardGroup, ExternalLink } from '../SettingsParts';
@@ -190,7 +190,7 @@ interface ProviderSectionProps {
 export default function ProviderSection({ kind, form, onChange }: ProviderSectionProps) {
   const { providers } = useApp();
   const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<Outcome | null>(null);
+  const [result, setResult] = useState<Outcome<ProviderTestResult> | null>(null);
 
   const k = KINDS[kind];
   if (!providers) return null;
@@ -207,6 +207,11 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
   const setModel = (id: string) => {
     onChange(k.modelsKey, { ...models, [provider.id]: id });
     setResult(null);
+  };
+
+  const handleFieldChange: FormChange = (key, val) => {
+    setResult(null);
+    onChange(key, val);
   };
 
   const handleTest = async () => {
@@ -270,7 +275,7 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
         aside={link && <ExternalLink href={link.href}>{link.label}</ExternalLink>}
       >
         <div className="space-y-16">
-          <ProviderFields kind={kind} providerId={provider.id} fields={provider.credentials} form={form} onChange={onChange} />
+          <ProviderFields kind={kind} providerId={provider.id} fields={provider.credentials} form={form} onChange={handleFieldChange} />
           <KeyGuide steps={provider.guide} />
         </div>
       </SettingsGroup>
@@ -291,7 +296,7 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
         />
         {provider.options && provider.options.length > 0 && (
           <div className="rule pt-24 space-y-16">
-            <ProviderFields kind={kind} providerId={provider.id} fields={provider.options} form={form} onChange={onChange} />
+            <ProviderFields kind={kind} providerId={provider.id} fields={provider.options} form={form} onChange={handleFieldChange} />
           </div>
         )}
         {provider.capabilities?.diarization === false && (

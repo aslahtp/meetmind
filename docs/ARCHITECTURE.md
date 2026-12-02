@@ -181,8 +181,8 @@ grouped by feature:
 | `storage` | `storage:summary`, `storage:cleanup`, `storage:delete-all`, `storage:open-folder` | Settings › Storage (section 6.3): the recordings' count and size, plus what a "Keep recordings" period (saved, or passed in to preview) would delete; deleting old or all recordings' audio; opening the recordings folder |
 | `dialog` | `dialog:choose-folder` | Native folder picker |
 | `pdf` | `pdf:export`, `pdf:reveal`, `pdf:default-dir` | PDF export |
-| `notion` | `notion:upload`, `notion:test` | Notion sync and connection test |
-| `providers` | `providers:list`, `providers:test` | Provider descriptors (models, credential fields, guides) and generic connection test |
+| `notion` | `notion:upload`, `notion:test` | Notion sync and connection test (returns resolved page/database type and `latencyMs`) |
+| `providers` | `providers:list`, `providers:test` | Provider descriptors (models, credential/option fields, guides) and generic connection test (returns verified `model` and `latencyMs`) |
 | `gemini` | `gemini:default-system-prompt`, `gemini:default-md-system-prompt` | Default prompt text for Settings |
 | `processing` | `processing:run`, `processing:retry` | Manually (re)run the pipeline on a session |
 | `capture` | `capture:test-begin/test-end` (invoke) | Settings' "Test system audio": switches the macOS capture strategy for one test capture in the main window (on Linux it just wraps the one test capture). Recordings are captured in the capture window, which has its own preload (section 4.1) |
