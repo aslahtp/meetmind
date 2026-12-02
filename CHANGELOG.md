@@ -6,6 +6,16 @@ updated: 2026-12-02
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
 
+## [4.20.1] - 2026-12-02
+
+### Changed
+
+- **Dependencies**: Updated Electron to 44.11.6, koffi to 3.3.8, sql.js to 1.17.0, `@googleapis/calendar` to 20.2.0, lucide-react to 1.80.0 and remend to 1.5.1.
+
+### Fixed
+
+- **Build**: Resolved the postcss-selector-parser and minimatch dev-dependency advisories (typescript-eslint 8.74.0, minimatch 11 for electron-builder, postcss-selector-parser 6.1.5 for Tailwind).
+
 ## [4.20.0] - 2026-12-02
 
 ### Added
