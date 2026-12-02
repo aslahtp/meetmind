@@ -1,10 +1,28 @@
 ---
 tags: [meta, changelog]
-updated: 2026-11-17
+updated: 2026-12-02
 ---
 # Changelog
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
+
+## [4.20.0] - 2026-12-02
+
+### Added
+
+- **Settings**: Every speech-to-text and note-generation provider keeps previous-generation models available under a collapsible "Show older models" section (and an "Older" group in the Fallback picker), while automatically migrating retired IDs across all providers on startup.
+- **Gemini**: Gemini 4 models (`gemini-4-hydrogen` default, `gemini-4-argon`, `gemini-4-neon`, `gemini-4-carbon`) plus a **Thinking level** selector (`Auto` tunes Hydrogen/Neon to balanced medium thinking and leaves rolling `-latest` aliases untouched; `3.8` / `3.7` / `3.5` Flash and `3.1` Pro stay selectable under older models).
+- **Claude**: `claude-fable-5-2` flagship plus older models (`claude-fable-5-1`, `claude-sonnet-4-6`, `claude-opus-4-7`, `claude-haiku-4-5`) and a **Reasoning effort** selector for 5.x, Sonnet 4.6, and Opus 4.7.
+- **Groq**: `openai/gpt-oss-120b` as the new default LLM (with `openai/gpt-oss-20b`, preview `qwen/qwen3.8-27b`, a **Reasoning effort** selector, and Enterprise Llama 3.x kept under older models), plus optional spoken language and vocabulary hint prompt fields for Groq Whisper STT.
+- **AssemblyAI**: `assemblyai-stt-3-7` as the new default (with `universal-3-5-pro` and `universal-2` under older models), dedicated **Key terms** (`keyterms_prompt`) and **Context prompt** fields, and selectable spoken language (auto-detect across all models by default).
+- **Sarvam AI**: `saaras:v4` as the new default (with `saaras:v3` under older models), plus **Output mode** (`codemix`, `transcribe`, `translate`, `verbatim`, `translit`), **Spoken language**, and `saaras:v4` **Key terms** biasing.
+- **Google Cloud STT**: **Speech-to-Text v2 region** (`us` / `eu` multi-regions) and **Spoken language** (`Auto-detect` default for Chirp 3) options, with `chirp_2` and v1 `latest_long` kept under older models.
+
+### Fixed
+
+- **Gemini**: Configure `@google/genai` (updated to 3.6.1) to use the `v1beta` endpoint so rolling `-latest` aliases (`gemini-flash-latest`, `gemini-flash-lite-latest`, `gemini-pro-latest`) work reliably instead of hitting `v1` 404s, send `responseMimeType: 'application/json'` in JSON mode, and retire `gemini-2.5-flash` / `gemini-2.5-pro`.
+- **Google Cloud STT**: Speech-to-Text v2 sync `recognize` now uses the regional endpoint and service-account OAuth Bearer auth instead of `locations/global` with an API key (which v2 rejects), enables speaker diarization in `chirp_3` `BatchRecognize`, and checks v2 credentials in **Test connection**.
+- **Claude & Groq**: Use model-aware output token limits (128K for Claude 5.x, Sonnet 4.6, and Opus 4.7), auto-migrate retired `claude-sonnet-4-5` and Groq free-tier-shutdown Llama 3.x defaults cleanly, switch Groq connection tests to `max_completion_tokens: 64` with low reasoning effort, and set `reasoning_format: 'parsed'` on Groq reasoning models.
 
 ## [4.19.4] - 2026-11-17
 

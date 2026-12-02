@@ -8,6 +8,51 @@ import { getWavDurationSeconds } from '../shared/wav';
 const SARVAM_API_BASE = 'https://api.sarvam.ai';
 const SARVAM_POLL_INTERVAL_MS = 5000;
 const SARVAM_POLL_TIMEOUT_MS = 30 * 60 * 1000;
+const VALID_SARVAM_MODES = new Set(['codemix', 'transcribe', 'translate', 'verbatim', 'translit']);
+
+function parseSarvamKeyterms(raw: unknown): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,\n]+/)) {
+    let term = part.trim();
+    if (!term) continue;
+    if (term.length > 64) term = term.slice(0, 64).trim();
+    if (!term || seen.has(term)) continue;
+    seen.add(term);
+    out.push(term);
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+function buildSarvamJobParameters({
+  model,
+  mode,
+  languageCode,
+  keyterms,
+}: {
+  model: string;
+  mode?: unknown;
+  languageCode?: unknown;
+  keyterms?: unknown;
+}) {
+  const safeMode = typeof mode === 'string' && VALID_SARVAM_MODES.has(mode) ? mode : 'codemix';
+  const safeLang = typeof languageCode === 'string' && languageCode.trim() ? languageCode.trim() : 'unknown';
+  const params: Record<string, unknown> = {
+    model,
+    mode: safeMode,
+    language_code: safeLang,
+    with_timestamps: true,
+    with_diarization: true,
+  };
+  // Keyterms biasing is exclusive to saaras:v4 (older saaras:v3 / saarika models reject it).
+  if (model === 'saaras:v4') {
+    const terms = parseSarvamKeyterms(keyterms);
+    if (terms.length > 0) params.keyterms = terms;
+  }
+  return params;
+}
 
 /** The fields of Sarvam's JSON responses (jobs, downloads, transcripts) that are read here. */
 interface SarvamJson {
@@ -161,6 +206,7 @@ async function transcribeWithSarvam(
   wavFilePath: string,
   apiKey: string | undefined,
   model: string,
+  options: { mode?: string; languageCode?: string; keyterms?: string },
   onProgress?: (percent: number) => void
 ) {
   if (!apiKey || !apiKey.trim()) {
@@ -178,13 +224,12 @@ async function transcribeWithSarvam(
   onProgress?.(0);
 
   const createResponse = await sarvamPost('/speech-to-text/job/v1', trimmedKey, {
-    job_parameters: {
+    job_parameters: buildSarvamJobParameters({
       model,
-      mode: 'codemix',
-      language_code: 'unknown',
-      with_timestamps: true,
-      with_diarization: true,
-    },
+      mode: options.mode,
+      languageCode: options.languageCode,
+      keyterms: options.keyterms,
+    }),
   });
 
   const jobId = createResponse.job_id;
@@ -256,20 +301,64 @@ async function testSarvam(apiKey: string | undefined) {
 const provider: STTProvider = {
   id: 'sarvam',
   name: 'Sarvam AI',
-  badge: 'Saaras v3',
+  badge: 'Saaras v4',
   icon: 'sarvam',
   pricing: 'Pay-as-you-go, INR-based billing (~₹0.50/min)',
   description:
-    'Built specifically for Indian languages with excellent English-Indic code-switching and accent handling. Requires Sarvam API key.',
+    'Built specifically for Indian languages and Global English with seamless English-Indic code-switching. Requires Sarvam API key.',
   credentials: [
     {
       configKey: 'sarvamApiKey',
       label: 'Sarvam AI API key',
       type: 'password',
       placeholder: 'sarvam_api_key_...',
-      hint: 'High accuracy transcription for Indian languages, with seamless code-switching between English and Indic languages.',
+      hint: 'High accuracy transcription for 22 Indian languages + English, with seamless code-switching.',
       link: { href: 'https://dashboard.sarvam.ai', label: 'Sarvam dashboard' },
       required: true,
+    },
+  ],
+  options: [
+    {
+      configKey: 'sarvamMode',
+      label: 'Output mode',
+      type: 'select',
+      defaultValue: 'codemix',
+      hint: 'Code-mix keeps English words in English and Indic words in native script.',
+      choices: [
+        { value: 'codemix', label: 'Code-mix (English + Indic, default)' },
+        { value: 'transcribe', label: 'Transcribe (original spoken language)' },
+        { value: 'translate', label: 'Translate directly to English' },
+        { value: 'verbatim', label: 'Verbatim (keep fillers & disfluencies)' },
+        { value: 'translit', label: 'Transliterate (Latin script)' },
+      ],
+    },
+    {
+      configKey: 'sarvamLanguageCode',
+      label: 'Spoken language',
+      type: 'select',
+      defaultValue: 'unknown',
+      hint: 'Auto-detect works across all 23 languages; choosing a known language improves accuracy and latency.',
+      choices: [
+        { value: 'unknown', label: 'Auto-detect (23 languages)' },
+        { value: 'en-IN', label: 'English (India)' },
+        { value: 'hi-IN', label: 'Hindi' },
+        { value: 'ml-IN', label: 'Malayalam' },
+        { value: 'ta-IN', label: 'Tamil' },
+        { value: 'te-IN', label: 'Telugu' },
+        { value: 'kn-IN', label: 'Kannada' },
+        { value: 'bn-IN', label: 'Bengali' },
+        { value: 'mr-IN', label: 'Marathi' },
+        { value: 'gu-IN', label: 'Gujarati' },
+        { value: 'pa-IN', label: 'Punjabi' },
+        { value: 'od-IN', label: 'Odia' },
+      ],
+    },
+    {
+      configKey: 'sarvamKeyterms',
+      label: 'Key terms (optional, Saaras v4)',
+      type: 'text',
+      placeholder: 'e.g. MeetMind, Kubernetes, UPI, speaker names',
+      hint: 'Comma-separated names, brands, or technical jargon (up to 50 terms, ≤64 chars each; Saaras v4 only).',
     },
   ],
   guide: [
@@ -278,14 +367,28 @@ const provider: STTProvider = {
     { text: 'Create a new key and paste it into the Sarvam API key field' },
   ],
   models: [
-    { id: 'saaras:v3', name: 'Saaras v3', badge: 'Default', description: 'Code-mix mode with automatic language detection and diarization.' },
+    { id: 'saaras:v4', name: 'Saaras v4', badge: 'Default', description: 'Latest flagship model for 22 Indian languages + Global English, keyterm biasing, code-mix mode, and diarization.' },
   ],
-  defaultModel: 'saaras:v3',
+  olderModels: [
+    { id: 'saaras:v3', name: 'Saaras v3', badge: 'Legacy', description: 'Previous-generation Saaras model with code-mix mode and diarization (no keyterm biasing).' },
+  ],
+  defaultModel: 'saaras:v4',
   allowCustomModel: true,
   capabilities: { diarization: true, languages: ['en', 'ml', 'hi', 'ta', 'te'] },
   transcribe: ({ wavPath, model, config, onProgress }) =>
-    transcribeWithSarvam(wavPath, config.sarvamApiKey, model, onProgress),
+    transcribeWithSarvam(
+      wavPath,
+      config.sarvamApiKey,
+      model,
+      {
+        mode: config.sarvamMode,
+        languageCode: config.sarvamLanguageCode,
+        keyterms: config.sarvamKeyterms,
+      },
+      onProgress
+    ),
   test: ({ config }) => testSarvam(config.sarvamApiKey),
+  _requestOptions: ({ model, keyterms }) => buildSarvamJobParameters({ model, keyterms }),
 };
 
 export default provider;

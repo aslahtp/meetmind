@@ -15,6 +15,53 @@ const OVERLAP_SECONDS = 5;
 const V1_MAX_INLINE_SECONDS = 160;
 const GCS_TEMP_PREFIX = 'meetmind-temp/';
 const V1_MODEL = 'latest_long';
+const V2_DEFAULT_MODEL = 'chirp_3';
+const V2_DEFAULT_LOCATION = 'us';
+const CHIRP_3_LOCATIONS = new Set(['us', 'eu']);
+
+function resolveGoogleLocation(rawLocation: unknown, model: string): string {
+  const loc = typeof rawLocation === 'string' ? rawLocation.trim().toLowerCase() : '';
+  if (!loc || loc === 'global') return V2_DEFAULT_LOCATION;
+  // Chirp 3 GA endpoints are multi-regions (us, eu); avoid sending it to unsupported regions.
+  if (model === 'chirp_3' && !CHIRP_3_LOCATIONS.has(loc)) return V2_DEFAULT_LOCATION;
+  return loc;
+}
+
+function resolveGoogleLanguageCodes(model: string, rawLanguage: unknown): string[] {
+  const raw = typeof rawLanguage === 'string' ? rawLanguage.trim() : '';
+  if (!raw || raw === 'auto') {
+    return model === 'chirp_3' ? ['auto'] : ['en-US', 'ml-IN'];
+  }
+  const codes = raw.split(',').map((c) => c.trim()).filter(Boolean);
+  return codes.length ? codes : (model === 'chirp_3' ? ['auto'] : ['en-US', 'ml-IN']);
+}
+
+function buildV2RecognitionConfig({
+  model,
+  languageCodes,
+  enableWordOffsets,
+}: {
+  model: string;
+  languageCodes: string[];
+  enableWordOffsets: boolean;
+}) {
+  const features: Record<string, unknown> = {
+    enableWordTimeOffsets: enableWordOffsets,
+    enableAutomaticPunctuation: true,
+  };
+  // Chirp 3 natively supports speaker diarization in both sync Recognize and BatchRecognize.
+  if (model === 'chirp_3') {
+    features.diarizationConfig = {};
+  }
+  return {
+    // Each WAV file/chunk carries RIFF/fmt/data headers, so autoDecodingConfig avoids
+    // mismatches between declared and actual audio properties.
+    autoDecodingConfig: {},
+    model,
+    languageCodes,
+    features,
+  };
+}
 
 // The fields of Google's Speech-to-Text JSON that are read here.
 interface GoogleApiError {
@@ -93,31 +140,26 @@ async function getServiceAccountAccessToken(keyFilePath: string) {
   return tokenResponse.token;
 }
 
-// ── Speech-to-Text v2 (fastest: sync recognize + chirp_3) ──────────────────────
+// ── Speech-to-Text v2 (regional endpoint + OAuth Bearer token) ──────────────────
 // https://cloud.google.com/speech-to-text/v2/docs/reference/rest/v2/projects.locations.recognizers/recognize
 
-async function recognizeChunkV2(base64Audio: string, apiKey: string, projectId: string, model: string) {
-  const recognizer = `projects/${encodeURIComponent(projectId)}/locations/global/recognizers/_`;
-  const url = `https://speech.googleapis.com/v2/${recognizer}:recognize?key=${apiKey}`;
+async function recognizeChunkV2(
+  base64Audio: string,
+  accessToken: string,
+  projectId: string,
+  location: string,
+  model: string,
+  languageCodes: string[]
+) {
+  const recognizer = `projects/${encodeURIComponent(projectId)}/locations/${encodeURIComponent(location)}/recognizers/_`;
+  const url = `https://${location}-speech.googleapis.com/v2/${recognizer}:recognize`;
 
   const body = {
-    config: {
-      // Each chunk is a full WAV file (with RIFF/fmt/data headers), so
-      // autoDecodingConfig correctly reads the format instead of relying on
-      // hardcoded values that could mismatch and cause hallucinations.
-      autoDecodingConfig: {},
-      model,
-      languageCodes: ['en-US', 'ml-IN'],
-      features: {
-        enableWordTimeOffsets: true,
-        enableAutomaticPunctuation: true,
-        diarizationConfig: {},
-      },
-    },
+    config: buildV2RecognitionConfig({ model, languageCodes, enableWordOffsets: true }),
     content: base64Audio,
   };
 
-  const response = await postJson<RecognizeReply>(url, body);
+  const response = await postJson<RecognizeReply>(url, body, { Authorization: `Bearer ${accessToken}` });
 
   if (response.error) {
     throw new Error(`Speech-to-Text v2 error: ${response.error.message}`);
@@ -131,6 +173,10 @@ function normalizeKeyPath(keyFilePath: string | undefined) {
   if (!keyFilePath || !keyFilePath.trim()) return null;
   const s = keyFilePath.trim().replace(/^["']|["']$/g, '');
   return s ? path.resolve(s) : null;
+}
+
+function resolveServiceAccountPath(keyFilePath: string | undefined) {
+  return normalizeKeyPath(keyFilePath) || normalizeKeyPath(process.env.GOOGLE_APPLICATION_CREDENTIALS);
 }
 
 async function uploadWavToGcs(wavFilePath: string, bucketName: string, keyFilePath: string | undefined) {
@@ -174,35 +220,24 @@ async function deleteGcsObject(gsUri: string, keyFilePath: string | undefined) {
 // https://cloud.google.com/speech-to-text/v2/docs/batch-recognize
 // Note: v2 does NOT support API key auth; a Bearer token from the service account is required.
 
-// chirp_3 is available in `us` multi-region.
-const STT_V2_LOCATION = 'us';
-const STT_V2_ENDPOINT = `https://${STT_V2_LOCATION}-speech.googleapis.com`;
-
 // BatchRecognize enforces a 20-minute limit when enableWordTimeOffsets is true.
 const BATCH_WORD_OFFSET_MAX_SECONDS = 20 * 60;
 
-async function batchRecognizeV2(projectId: string, accessToken: string | null | undefined, gcsUri: string, enableWordOffsets: boolean, model: string) {
-  const recognizer = `projects/${encodeURIComponent(projectId)}/locations/${STT_V2_LOCATION}/recognizers/_`;
-  const url = `${STT_V2_ENDPOINT}/v2/${recognizer}:batchRecognize`;
+async function batchRecognizeV2(
+  projectId: string,
+  accessToken: string,
+  location: string,
+  gcsUri: string,
+  enableWordOffsets: boolean,
+  model: string,
+  languageCodes: string[]
+) {
+  const endpoint = `https://${location}-speech.googleapis.com`;
+  const recognizer = `projects/${encodeURIComponent(projectId)}/locations/${encodeURIComponent(location)}/recognizers/_`;
+  const url = `${endpoint}/v2/${recognizer}:batchRecognize`;
 
   const body = {
-    config: {
-      // WAV is a self-describing container (headers carry sample rate, channels,
-      // encoding). autoDecodingConfig lets the API read the WAV headers directly
-      // rather than trusting a hardcoded declaration, which avoids hallucinations
-      // caused by any mismatch between declared and actual audio properties.
-      autoDecodingConfig: {},
-      model,
-      languageCodes: ['en-US', 'ml-IN'],
-      features: {
-        // Word offsets allow proper speaker-turn segmentation but enforce a
-        // 20-minute file limit. For longer recordings we disable them and rely
-        // on the sentence-splitter in parseTranscriptResponse instead.
-        enableWordTimeOffsets: enableWordOffsets,
-        enableAutomaticPunctuation: true,
-        // diarizationConfig is not supported by chirp_3 BatchRecognize
-      },
-    },
+    config: buildV2RecognitionConfig({ model, languageCodes, enableWordOffsets }),
     files: [{ uri: gcsUri }],
     recognitionOutputConfig: {
       inlineResponseConfig: {},
@@ -219,8 +254,8 @@ async function batchRecognizeV2(projectId: string, accessToken: string | null | 
   return response.name;
 }
 
-async function pollOperationV2(operationName: string, accessToken: string | null | undefined, maxAttempts = 300) {
-  const pollUrl = `${STT_V2_ENDPOINT}/v2/${operationName}`;
+async function pollOperationV2(operationName: string, accessToken: string, location: string, maxAttempts = 300) {
+  const pollUrl = `https://${location}-speech.googleapis.com/v2/${operationName}`;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     await sleep(3000);
     const result = await getJson<GoogleOperation<GoogleBatchResponse>>(pollUrl, { Authorization: `Bearer ${accessToken}` });
@@ -237,15 +272,17 @@ async function pollOperationV2(operationName: string, accessToken: string | null
 }
 // ── Speech-to-Text v1 (long-running, fallback when no project ID) ──────────────
 
-async function recognizeChunkV1(base64Audio: string, apiKey: string) {
+async function recognizeChunkV1(base64Audio: string, apiKey: string, languageCodes: string[]) {
   const url = `https://speech.googleapis.com/v1/speech:longrunningrecognize?key=${apiKey}`;
+  const primary = languageCodes[0] || 'en-US';
+  const alternatives = languageCodes.slice(1);
 
   const body = {
     config: {
       encoding: 'LINEAR16',
       sampleRateHertz: SAMPLE_RATE,
-      languageCode: 'en-US',
-      alternativeLanguageCodes: ['ml-IN'],
+      languageCode: primary,
+      ...(alternatives.length ? { alternativeLanguageCodes: alternatives } : {}),
       enableWordTimeOffsets: false,
       enableAutomaticPunctuation: true,
       model: V1_MODEL,
@@ -431,25 +468,43 @@ async function transcribe({ wavPath, model, config, onProgress }: STTTranscribeA
   const gcsBucket = (config.googleCloudStorageBucket || '').trim();
   const gcsKeyPath = config.googleCloudStorageKeyPath;
 
-  if (!apiKey) throw new Error('Google API key is required for transcription');
   if (!fs.existsSync(wavPath)) throw new Error(`Audio file not found: ${wavPath}`);
 
   // "latest_long" always means Speech-to-Text v1; other models use v2 when a project ID is set.
   const useV2 = Boolean(projectId) && model !== V1_MODEL;
   const useBatch = useV2 && Boolean(gcsBucket);
-  const v2Model = model === V1_MODEL ? 'chirp_3' : model;
+  const v2Model = model === V1_MODEL ? V2_DEFAULT_MODEL : model;
+  const location = resolveGoogleLocation(config.googleCloudLocation, v2Model);
+  const languageCodes = resolveGoogleLanguageCodes(useV2 ? v2Model : V1_MODEL, config.googleLanguage);
   const durationSeconds = getWavDurationSeconds(wavPath);
 
+  if (!useV2 && !apiKey) {
+    throw new Error('Google API key is required for Speech-to-Text v1 transcription');
+  }
+
+  let v2AccessToken: string | null = null;
+  if (useV2) {
+    const keyPath = resolveServiceAccountPath(gcsKeyPath);
+    if (!keyPath) {
+      throw new Error(
+        'A service account JSON key file is required for Speech-to-Text v2 (API keys are not supported by v2). ' +
+        'Set "Service account key path" in Settings, or choose "Latest Long (v1)" / clear Project ID to use an API key.'
+      );
+    }
+    v2AccessToken = (await getServiceAccountAccessToken(keyPath)) || null;
+    if (!v2AccessToken) {
+      throw new Error('Could not obtain an OAuth2 access token from the Google service account key.');
+    }
+  }
+
   logger.info('Google STT', {
-    api: useBatch ? 'v2 (BatchRecognize)' : useV2 ? `v2 (${v2Model})` : 'v1 (longrunning)',
+    api: useBatch ? `v2 BatchRecognize (${v2Model}, ${location})` : useV2 ? `v2 recognize (${v2Model}, ${location})` : 'v1 (longrunning)',
+    languageCodes,
   });
 
   // v2 + GCS bucket: BatchRecognize (one request, no chunking)
-  if (useBatch) {
-    const keyPath = normalizeKeyPath(gcsKeyPath);
-    if (!keyPath) throw new Error('A service account key file is required for v2 BatchRecognize (API keys are not supported by Speech-to-Text v2). Set "Service account key path" in Settings.');
-    const accessToken = await getServiceAccountAccessToken(keyPath);
-    const gcsUri = await uploadWavToGcs(wavPath, gcsBucket, gcsKeyPath);
+  if (useBatch && v2AccessToken) {
+    const gcsUri = await uploadWavToGcs(wavPath, gcsBucket, resolveServiceAccountPath(gcsKeyPath) || gcsKeyPath);
 
     // Word-level timestamps are only supported by BatchRecognize for files ≤ 20 min.
     // For longer recordings we disable them and the sentence-splitter handles display.
@@ -457,10 +512,10 @@ async function transcribe({ wavPath, model, config, onProgress }: STTTranscribeA
     logger.info('BatchRecognize started', { gcsUri, enableWordOffsets, durationSeconds: Math.round(durationSeconds) });
 
     try {
-      const operationName = await batchRecognizeV2(projectId, accessToken, gcsUri, enableWordOffsets, v2Model);
+      const operationName = await batchRecognizeV2(projectId, v2AccessToken, location, gcsUri, enableWordOffsets, v2Model, languageCodes);
       logger.info('BatchRecognize accepted, polling operation', { operationName });
       onProgress?.(0.2);
-      const batchResponse = await pollOperationV2(operationName, accessToken);
+      const batchResponse = await pollOperationV2(operationName, v2AccessToken, location);
       onProgress?.(1);
       logger.info('BatchRecognize full response', { responseString: JSON.stringify(batchResponse).substring(0, 2000) });
       const resultsMap = batchResponse?.results || {};
@@ -480,15 +535,15 @@ async function transcribe({ wavPath, model, config, onProgress }: STTTranscribeA
       logger.info('BatchRecognize transcript parsed', { segmentCount: parsed?.length ?? 0 });
       return parsed;
     } finally {
-      await deleteGcsObject(gcsUri, gcsKeyPath);
+      await deleteGcsObject(gcsUri, resolveServiceAccountPath(gcsKeyPath) || gcsKeyPath);
       logger.info('Temp GCS object deleted', { gcsUri });
     }
   }
 
   // v1: one longrunningrecognize. v2 without bucket: sync for short, chunk for long.
-  const recognizeChunk = useV2
-    ? (base64: string) => recognizeChunkV2(base64, apiKey, projectId, v2Model)
-    : (base64: string) => recognizeChunkV1(base64, apiKey);
+  const recognizeChunk = useV2 && v2AccessToken
+    ? (base64: string) => recognizeChunkV2(base64, v2AccessToken!, projectId, location, v2Model, languageCodes)
+    : (base64: string) => recognizeChunkV1(base64, apiKey!, languageCodes);
 
   const maxSingleSecs = useV2 ? V2_MAX_SYNC_SECONDS : V1_MAX_INLINE_SECONDS;
 
@@ -513,7 +568,7 @@ async function transcribe({ wavPath, model, config, onProgress }: STTTranscribeA
   return mergeTranscriptSegments(segmentGroups, OVERLAP_SECONDS);
 }
 
-async function test({ config }: ProviderTestArgs) {
+async function test({ config, model }: ProviderTestArgs) {
   // Minimal test: an empty recognize request. 400 means the key is valid and the API is enabled.
   const url = `https://speech.googleapis.com/v1/speech:recognize?key=${config.googleApiKey}`;
   const body = {
@@ -524,6 +579,29 @@ async function test({ config }: ProviderTestArgs) {
   if (result.error && result.error.code !== 400) {
     throw new Error(result.error.message);
   }
+
+  const projectId = (config.googleCloudProjectId || '').trim();
+  const useV2 = Boolean(projectId) && model !== V1_MODEL;
+  if (useV2) {
+    const keyPath = resolveServiceAccountPath(config.googleCloudStorageKeyPath);
+    if (!keyPath) {
+      throw new Error('Speech-to-Text v2 requires a Service account key path (or GOOGLE_APPLICATION_CREDENTIALS).');
+    }
+    const token = await getServiceAccountAccessToken(keyPath);
+    if (!token) {
+      throw new Error('Could not obtain an OAuth2 access token from the Google service account key.');
+    }
+    const location = resolveGoogleLocation(config.googleCloudLocation, model);
+    const recognizer = `projects/${encodeURIComponent(projectId)}/locations/${encodeURIComponent(location)}/recognizers/_`;
+    const v2Result = await postJson<GoogleOperation>(
+      `https://${location}-speech.googleapis.com/v2/${recognizer}:recognize`,
+      { config: buildV2RecognitionConfig({ model, languageCodes: resolveGoogleLanguageCodes(model, config.googleLanguage), enableWordOffsets: false }), content: '' },
+      { Authorization: `Bearer ${token}` }
+    );
+    if (v2Result.error && v2Result.error.code !== 400) {
+      throw new Error(`Speech-to-Text v2 error: ${v2Result.error.message}`);
+    }
+  }
 }
 
 const provider: STTProvider = {
@@ -533,14 +611,14 @@ const provider: STTProvider = {
   icon: 'google-cloud',
   pricing: 'Free tier available (60 mins/mo), then ~$0.016/min',
   description:
-    'High accuracy with speaker diarization and code-switching between languages. Best overall for multilingual meetings.',
+    'High accuracy with speaker diarization and automatic multilingual recognition. Best overall for multilingual meetings.',
   credentials: [
     {
       configKey: 'googleApiKey',
       label: 'Google Cloud STT API key',
       type: 'password',
       placeholder: 'AIzaSy...',
-      hint: 'You can use the same Google AI Studio / Gemini API key for Google STT.',
+      hint: 'Required for Speech-to-Text v1 (Latest Long). You can reuse your Google AI Studio / Gemini API key here.',
       link: { href: 'https://aistudio.google.com/app/apikey', label: 'Get API key' },
       required: true,
     },
@@ -549,38 +627,81 @@ const provider: STTProvider = {
       label: 'Google Cloud project ID (optional)',
       type: 'text',
       placeholder: 'my-project-123',
-      hint: 'Enables Speech-to-Text v2 (Chirp 3). Leave empty to use v1.',
+      hint: 'Enables Speech-to-Text v2 (Chirp 3 / Chirp 2) together with a service account key. Leave empty to use v1.',
+    },
+    {
+      configKey: 'googleCloudStorageKeyPath',
+      label: 'Service account key path (required for v2)',
+      type: 'text',
+      placeholder: 'C:\\keys\\service-account.json',
+      hint: 'Required for all Speech-to-Text v2 calls (sync and BatchRecognize); v2 does not accept API keys.',
     },
     {
       configKey: 'googleCloudStorageBucket',
       label: 'Cloud Storage bucket (optional)',
       type: 'text',
       placeholder: 'my-bucket',
-      hint: 'With a project ID, enables BatchRecognize for long recordings (no chunking).',
+      hint: 'With a project ID and service account key, enables BatchRecognize for long recordings (no chunking).',
+    },
+  ],
+  options: [
+    {
+      configKey: 'googleCloudLocation',
+      label: 'Speech-to-Text v2 region',
+      type: 'select',
+      defaultValue: 'us',
+      hint: 'Chirp 3 runs on multi-regional endpoints (us or eu), never global.',
+      choices: [
+        { value: 'us', label: 'US multi-region (recommended)' },
+        { value: 'eu', label: 'EU multi-region' },
+        { value: 'asia-southeast1', label: 'Singapore (Chirp 2 only)' },
+        { value: 'asia-south1', label: 'Mumbai (Chirp 2 only)' },
+      ],
     },
     {
-      configKey: 'googleCloudStorageKeyPath',
-      label: 'Service account key path (optional)',
-      type: 'text',
-      placeholder: 'C:\\keys\\service-account.json',
-      hint: 'Required for BatchRecognize; v2 does not accept API keys.',
+      configKey: 'googleLanguage',
+      label: 'Spoken language',
+      type: 'select',
+      defaultValue: 'auto',
+      hint: 'Auto-detect uses Chirp 3 multilingual mode (falls back to English + Malayalam on Chirp 2 / v1).',
+      choices: [
+        { value: 'auto', label: 'Auto-detect (Chirp 3)' },
+        { value: 'en-US,ml-IN', label: 'English + Malayalam' },
+        { value: 'en-US,hi-IN', label: 'English + Hindi' },
+        { value: 'en-US,ta-IN', label: 'English + Tamil' },
+        { value: 'en-US,te-IN', label: 'English + Telugu' },
+        { value: 'en-US', label: 'English (US)' },
+        { value: 'en-GB', label: 'English (UK)' },
+        { value: 'en-IN', label: 'English (India)' },
+      ],
     },
   ],
   guide: [
     { text: 'Go to Google AI Studio', url: 'https://aistudio.google.com/app/apikey' },
-    { text: 'Click "Get API Key" → "Create API Key"' },
-    { text: 'Copy the key and paste it into the Google Cloud STT field (if you use Gemini for notes, the same key works there too)' },
-    { text: '(Optional) For Cloud STT v2, enable the Cloud Speech-to-Text API in Google Cloud Console', url: 'https://console.cloud.google.com/apis/library/speech.googleapis.com' },
+    { text: 'Click "Get API Key" → "Create API Key" (for Speech-to-Text v1)' },
+    { text: '(Recommended for Chirp 3) Enable Cloud Speech-to-Text API in Google Cloud Console and create a service account JSON key', url: 'https://console.cloud.google.com/apis/library/speech.googleapis.com' },
+    { text: 'Paste your Project ID and service account JSON key path above (add a GCS bucket for chunk-free long recordings)' },
   ],
   models: [
-    { id: 'chirp_3', name: 'Chirp 3', badge: 'Default', description: 'Speech-to-Text v2 when a project ID is set; falls back to v1 otherwise.' },
-    { id: V1_MODEL, name: 'Latest Long', badge: 'v1', description: 'Speech-to-Text v1 with diarization. Works with just an API key.' },
+    { id: 'chirp_3', name: 'Chirp 3', badge: 'Default', description: 'Speech-to-Text v2 with automatic language detection and diarization. Requires a project ID and service account key.' },
+  ],
+  olderModels: [
+    { id: 'chirp_2', name: 'Chirp 2', badge: 'v2 Legacy', description: 'Previous-generation Speech-to-Text v2 model (requires a project ID and service account key).' },
+    { id: V1_MODEL, name: 'Latest Long', badge: 'v1 · API key', description: 'Speech-to-Text v1 with diarization. Works with just an API key.' },
   ],
   defaultModel: 'chirp_3',
   allowCustomModel: false,
   capabilities: { diarization: true, languages: ['en', 'ml'] },
   transcribe,
   test,
+  _requestOptions: ({ model, language }) => ({
+    location: resolveGoogleLocation(undefined, model),
+    ...buildV2RecognitionConfig({
+      model,
+      languageCodes: resolveGoogleLanguageCodes(model, language),
+      enableWordOffsets: true,
+    }),
+  }),
 };
 
 export default provider;

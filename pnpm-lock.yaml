@@ -113,8 +113,8 @@ importers:
         specifier: ^7.22.0
         version: 7.22.0(encoding@0.1.13)(supports-color@8.1.1)
       '@google/genai':
-        specifier: ^3.2.0
-        version: 3.2.0(supports-color@8.1.1)
+        specifier: ^3.6.1
+        version: 3.6.1(supports-color@8.1.1)
       '@googleapis/calendar':
         specifier: ^20.1.0
         version: 20.1.0(supports-color@8.1.1)
@@ -122,8 +122,8 @@ importers:
         specifier: ^2.3.0
         version: 2.3.0(encoding@0.1.13)
       assemblyai:
-        specifier: ^4.42.0
-        version: 4.42.0
+        specifier: ^4.43.4
+        version: 4.43.4
       electron-store:
         specifier: ^8.2.0
         version: 8.2.0
@@ -763,8 +763,8 @@ packages:
     resolution: {integrity: sha512-W98gTQOAntEeEQ7/pZxSQXxfUO5CiQcXJRsxBpUa6UU25n8YN/VtogPBi0H+MAmUrn/6bY/sBhFansoWEsr2/g==}
     engines: {node: '>=18'}
 
-  '@google/genai@3.2.0':
-    resolution: {integrity: sha512-AyT5kezsBpxRr8ljz7RmfhrxfjTse0aIDv7DGoNmk6lyta0A13AEOiGpw7VFcrYSmXq8HtkbWYBAeqqdALv6gw==}
+  '@google/genai@3.6.1':
+    resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@modelcontextprotocol/sdk': ^1.25.2
@@ -1650,8 +1650,8 @@ packages:
     resolution: {integrity: sha512-S2s3aOytiKdFRdulw2qPE51MzjzVOisppcVv7jVFR+Kw0kxwvFrDcYA0h7Ndqbmj0HkMIXYWaoj7fli8kgx1eg==}
     engines: {node: '>=12.0.0'}
 
-  assemblyai@4.42.0:
-    resolution: {integrity: sha512-JgbR+YpfsFW7S8O3uzt8t1D53NhU1SCpu9fK99NIHCqJ6HDJUAvN9S0+JwFH7AuiRyQQWi9v7r+5OP1R+u9EaQ==}
+  assemblyai@4.43.4:
+    resolution: {integrity: sha512-lFzWtV2duXVdi02equMkUJOCoeo2b3ZBsVLGVaUF9On5+x1fWk5cvw0IU0zCf+EuSO84bHqajtaMQKa0mQBGtw==}
     engines: {node: '>=18'}
 
   assertion-error@2.0.1:
@@ -4707,7 +4707,7 @@ snapshots:
       - encoding
       - supports-color
 
-  '@google/genai@3.2.0(supports-color@8.1.1)':
+  '@google/genai@3.6.1(supports-color@8.1.1)':
     dependencies:
       google-auth-library: 10.9.1(supports-color@8.1.1)
       p-retry: 4.6.2
@@ -5545,7 +5545,7 @@ snapshots:
       pvutils: 1.2.0
       tslib: 2.8.1
 
-  assemblyai@4.42.0:
+  assemblyai@4.43.4:
     dependencies:
       ws: 8.22.1
     transitivePeerDependencies:

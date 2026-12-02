@@ -566,48 +566,52 @@ read). The controller checks that the recording is not silent and then calls the
 **Google Cloud Speech-to-Text.** Two API versions are supported, both called from this file:
 
 - **v1** (`speech:longrunningrecognize` / `speech:recognize`,
-  `https://speech.googleapis.com/v1/...`): authenticated with a plain API key. Used as the
-  fallback when no Google Cloud project ID is configured. Inline request body is limited to
-  about 10 MB (roughly 160 seconds of 16 kHz mono 16-bit WAV), so longer audio is chunked into
-  `CHUNK_DURATION_SECONDS = 55` second slices, each sent as its own `longrunningrecognize` call,
-  polled via `v1/operations/<name>`.
-- **v2** (`https://speech.googleapis.com/v2/...` for sync recognize, and a separate
-  `STT_V2_ENDPOINT` for BatchRecognize): faster and uses the `chirp_3` model, but **does not
-  support API-key authentication** at all; it requires a Bearer token from a service account
-  (`google-auth-library`'s `JWT` client, built from the key file, which must be a service-account key).
+  `https://speech.googleapis.com/v1/...`): authenticated with a plain API key. Used when
+  `latest_long` is selected or no Google Cloud project ID is configured. Inline request body is
+  limited to about 10 MB (roughly 160 seconds of 16 kHz mono 16-bit WAV), so longer audio is
+  chunked into `CHUNK_DURATION_SECONDS = 55` second slices, each sent as its own
+  `longrunningrecognize` call, polled via `v1/operations/<name>`.
+- **v2** (`https://<location>-speech.googleapis.com/v2/...`, default `us`, configurable via
+  `googleCloudLocation`): uses `chirp_3` (default, with diarization and automatic language
+  detection via `googleLanguage: 'auto'`) or the older `chirp_2`. Speech-to-Text v2 **does not
+  support API-key authentication** or the `global` endpoint for `chirp_3`; both sync recognize
+  and BatchRecognize require a regional/multi-regional endpoint (`us`, `eu`, etc.) and an OAuth2
+  Bearer token from a service account JSON key (`google-auth-library`'s `JWT` client, built from
+  `googleCloudStorageKeyPath` or `GOOGLE_APPLICATION_CREDENTIALS`).
   Two sub-modes:
   - **Sync recognize** (`projects.locations.recognizers.recognize`): 60 second limit per
     request, so also chunked at `CHUNK_DURATION_SECONDS`.
   - **BatchRecognize** (`projects.locations.recognizers:batchRecognize`): a single request for
-    the whole recording with no chunking at all, but it only accepts `gs://` URIs, so the WAV
-    must first be uploaded to a Google Cloud Storage bucket (`@google-cloud/storage`). This mode
-    is used automatically when a GCS bucket is configured; see
-    [`docs/GCS-SETUP.md`](GCS-SETUP.md) for the bucket/service-account setup guide. It requires
-    write+delete access on the bucket for MeetMind, and read access for the Speech-to-Text
-    service agent (same project is usually sufficient).
+    the whole recording with no chunking at all (with `diarizationConfig` enabled on `chirp_3`),
+    accepting `gs://` URIs after uploading the WAV to a Google Cloud Storage bucket
+    (`@google-cloud/storage`). Used automatically when a GCS bucket is configured; see
+    [`docs/GCS-SETUP.md`](GCS-SETUP.md). It requires write+delete access on the bucket for
+    MeetMind, and read access for the Speech-to-Text service agent (same project is usually
+    sufficient).
 
   Diarization output differs between versions and is normalized in a shared parser: v1 uses
   `startTime`/`endTime` and a numeric `speakerTag`; v2 uses `startOffset`/`endOffset` and a
   `speakerLabel`.
 
-- **AssemblyAI** (`https://api.assemblyai.com/v2`): REST upload + polling, via the `assemblyai`
-  npm SDK for the connection test (`GET /v2/account`) and REST calls for the actual transcription
-  job, with built in speaker diarization. Models: `universal-3-5-pro` (default; sent with
-  `language_detection` and Universal-2 as the fallback for languages outside its 18, which code-
-  switch natively) and `universal-2` (with a fixed `language_codes` list). It replaced
-  `universal-3-pro`, which a saved config resolves to the default.
+- **AssemblyAI** (`https://api.assemblyai.com/v2`): via the `assemblyai` npm SDK for transcription
+  and `GET /v2/account` for the connection test, with built-in speaker diarization. Current model:
+  `assemblyai-stt-3-7` (default; sent with `language_detection: true` unless `assemblyAiLanguage`
+  is pinned, falling back to `universal-2` for languages outside its 32 code-switching languages).
+  Older models (`universal-3-5-pro` and `universal-2`) stay selectable under "Show older models",
+  while retired `universal-3-pro` remaps to `assemblyai-stt-3-7`. `assemblyAiKeyterms` populates
+  `keyterms_prompt` (`string[]`) and `assemblyAiPrompt` sets contextual `prompt` where supported.
 
 - **Sarvam AI** (`https://api.sarvam.ai`): job-based flow (`sarvamPost`/`sarvamGet` helpers)
-  against `/speech-to-text/job/v1/...`: create job (model `saaras:v3`) -> upload file -> start
-  job -> poll status -> download result. `saaras:v3` is used specifically because meetings
-  commonly mix English and Indic languages, and this model supports that code-switching
-  automatically, without a language being pinned in advance. This is the only engine
-  built for that use case; Google STT is configured with a single `language` setting (default
-  `ml-IN`), and AssemblyAI's default Universal-3.5 Pro detects the language itself.
+  against `/speech-to-text/job/v1/...`: create job (`saaras:v4` default, or older `saaras:v3`) ->
+  upload file -> start job -> poll status -> download result. `saaras:v4` covers 22 Indian
+  languages plus Indian and Global English, supports `keyterms` (up to 50 terms, gated to v4),
+  and accepts `sarvamMode` (`codemix` default, `transcribe`, `translate`, `verbatim`, `translit`)
+  and `sarvamLanguageCode` (`unknown` auto-detect by default).
 
 - **Groq** (`https://api.groq.com/openai/v1/audio/transcriptions`): Whisper models
-  `whisper-large-v3-turbo` (default) and `whisper-large-v3`, called with multipart `fetch`
-  and `verbose_json` segment timestamps. Groq caps uploads at 25 MB on the free tier, so the
+  `whisper-large-v3-turbo` (default) and `whisper-large-v3`, called with multipart `fetch`,
+  optional `language` (`groqSttLanguage`) / `prompt` (`groqSttPrompt`), and `verbose_json`
+  segment timestamps. Groq caps uploads at 25 MB on the free tier, so the
   WAV is split into 10 minute chunks (2 s overlap, merged with the shared `mergeTranscriptSegments`)
   and 429 responses are retried honoring `retry-after`. It has no diarization, so every segment
   is labelled `Speaker 1` (`capabilities.diarization: false`), and it is weaker than Sarvam on
@@ -647,18 +651,29 @@ app names (`Google Meet`, `Zoom Meeting`, `Microsoft Teams`…) and ad-hoc Meet 
 `applyMeetingTitle()` makes it the notes title (and the Markdown `#` heading) whatever the model
 wrote. Without one, the session takes the LLM's title.
 
-- **Gemini** (`llm/gemini.ts`, Google's `@google/genai` SDK, streamed with `generateContentStream`): `gemini-3.8-flash` (default),
-  `gemini-3.7-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview`, plus Google's auto-updating
-  `latestModels` (`gemini-flash-latest`, `gemini-flash-lite-latest`, `gemini-pro-latest`), which
-  Settings offers under a Latest / Pinned / Custom toggle. Retired model IDs saved
-  by older versions are remapped through the provider's `_deprecatedModels` table.
-- **Groq** (`llm/groq.ts`, OpenAI-compatible `chat/completions`): `llama-3.3-70b-versatile`
-  (default), `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `llama-3.1-8b-instant`. JSON mode sends
-  `response_format: {type: "json_object"}`, and asks again without streaming if a model refuses to stream in JSON mode. Free-tier tokens-per-minute limits can reject long
-  transcripts (HTTP 413/429); the error says so and the fallback below covers it.
+- **Gemini** (`llm/gemini.ts`, Google's `@google/genai` SDK on `v1beta`, streamed with `generateContentStream`):
+  `gemini-4-hydrogen` (default), `gemini-4-argon`, `gemini-4-neon`, `gemini-4-carbon`, plus older
+  models (`gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview`)
+  and Google's auto-updating `latestModels` (`gemini-flash-latest`, `gemini-flash-lite-latest`,
+  `gemini-pro-latest`), which Settings offers under Latest / Pinned (with collapsible Older models) /
+  Custom. Sends `responseMimeType: 'application/json'` in JSON mode and clamps `geminiThinkingLevel`
+  per model family (`Auto` uses balanced `MEDIUM` thinking on Hydrogen/Neon and leaves `-latest`
+  aliases untouched). Retired IDs (`gemini-1.5-*`, `2.0-*`, `2.5-*`, `3.5/3.6-flash`, etc.) remap
+  via `_deprecatedModels`.
+- **Groq** (`llm/groq.ts`, OpenAI-compatible `chat/completions`): `openai/gpt-oss-120b` (default),
+  `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` (Preview), plus older Enterprise-only models
+  (`llama-3.3-70b-versatile`, `llama-3.1-8b-instant`). Sends `response_format: {type: "json_object"}`
+  in JSON mode (retrying without streaming if a model refuses to stream JSON), `reasoning_format: 'parsed'`
+  + `groqReasoningEffort` for reasoning models, and `max_completion_tokens` in connection tests.
+  Free-tier tokens-per-minute limits can reject long transcripts (HTTP 413/429); the error says so
+  and the fallback below covers it.
 - **Claude** (`llm/claude.ts`, Anthropic Messages API `POST /v1/messages` via `fetch`, no SDK):
-  `claude-sonnet-5-5` (default), `claude-fable-5-1`, `claude-opus-5-5`, `claude-haiku-5-5`.
-  Authenticated with `claudeApiKey` (`x-api-key` + `anthropic-version` headers).
+  `claude-sonnet-5-5` (default), `claude-fable-5-2` (flagship), `claude-opus-5-5`, `claude-haiku-5-5`,
+  plus older models (`claude-fable-5-1`, `claude-sonnet-4-6`, `claude-opus-4-7`, `claude-haiku-4-5`).
+  Authenticated with `claudeApiKey` (`x-api-key` + `anthropic-version` headers), uses model-aware
+  `max_tokens` (128K for 5.x/4.6/4.7), skips `thinking` blocks while streaming, omits deprecated
+  `temperature` for 4.x/5.x, and passes `output_config.effort` (`claudeEffort`) when configured.
+  Retired IDs (such as `claude-sonnet-4-5`) remap via `_deprecatedModels`.
 - All three allow a custom model ID.
 
 Two output modes, controlled by `noteOutputMode` (the model is asked for JSON or Markdown):
@@ -952,14 +967,14 @@ PDF is controlled by `pdfIncludeTranscript` (default off).
 
 | Service | Used for | Auth | Called from |
 | --- | --- | --- | --- |
-| Google Cloud Speech-to-Text v1 | Transcription (fallback, no project ID configured) | API key | `electron/providers/stt/google.ts` |
-| Google Cloud Speech-to-Text v2 | Transcription (`chirp_3` sync, or BatchRecognize for long audio) | Service account Bearer token (no API-key auth) | `electron/providers/stt/google.ts` |
+| Google Cloud Speech-to-Text v1 | Transcription (fallback when no project ID or `latest_long` is selected) | API key | `electron/providers/stt/google.ts` |
+| Google Cloud Speech-to-Text v2 | Transcription (`chirp_3` / `chirp_2` regional sync or BatchRecognize) | Service account Bearer token (no API-key auth) | `electron/providers/stt/google.ts` |
 | Google Cloud Storage | Staging WAV files for v2 BatchRecognize | Service account key file | `electron/providers/stt/google.ts` (`@google-cloud/storage`) |
-| Google Gemini API | Meeting notes generation (Stage 2) | API key | `electron/providers/llm/gemini.ts` (`@google/genai`) |
+| Google Gemini API | Meeting notes generation (Stage 2, `v1beta`) | API key | `electron/providers/llm/gemini.ts` (`@google/genai`) |
 | Anthropic Claude API | Notes generation (Sonnet, Fable, Opus, Haiku) | API key | `electron/providers/llm/claude.ts` (REST via `fetch`) |
-| Groq | Notes generation (Llama, GPT-OSS) and Whisper transcription | API key (one key for both) | `electron/providers/llm/groq.ts`, `electron/providers/stt/groq.ts` (REST via `fetch`) |
-| AssemblyAI | Transcription (alternative engine) | API key | `electron/providers/stt/assemblyai.ts` (`assemblyai` SDK + REST) |
-| Sarvam AI | Transcription, `saaras:v3` model for English/Indic code-switching | API key | `electron/providers/stt/sarvam.ts` (REST) |
+| Groq | Notes generation (GPT-OSS, Qwen, Llama) and Whisper transcription | API key (one key for both) | `electron/providers/llm/groq.ts`, `electron/providers/stt/groq.ts` (REST via `fetch`) |
+| AssemblyAI | Transcription (`assemblyai-stt-3-7`, `universal-3-5-pro`, `universal-2`) | API key | `electron/providers/stt/assemblyai.ts` (`assemblyai` SDK + REST) |
+| Sarvam AI | Transcription, `saaras:v4` / `saaras:v3` models for English/Indic code-switching | API key | `electron/providers/stt/sarvam.ts` (REST) |
 | Notion API | Optional notes sync (Stage 3) | Internal integration token | `electron/services/notion.ts` (`@notionhq/client`) |
 | Google Calendar API | Optional upcoming meetings and reminders (Google accounts) | OAuth2 (user-supplied client ID/secret) | `electron/calendar/google.ts` (`@googleapis/calendar`, `google-auth-library`) |
 | ICS calendar feeds | Optional upcoming meetings and reminders (Google, Outlook, Apple, Proton…) | The private subscription URL itself | `electron/calendar/ics.ts` (`fetch`), parsed by `ical.js` |

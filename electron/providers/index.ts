@@ -28,7 +28,7 @@ function describeProviders(): { stt: ProviderDescriptor[]; llm: ProviderDescript
   return { stt: sttRegistry.describeAll(), llm: llmRegistry.describeAll() };
 }
 
-/** Config keys contributed by providers: [{configKey, type, providerId, kind}]. */
+/** Config keys contributed by providers: [{configKey, type, providerId, kind, ...}]. */
 function providerConfigKeys() {
   const seen = new Set();
   const out = [];
@@ -42,4 +42,17 @@ function providerConfigKeys() {
   return out;
 }
 
-export { sttRegistry, llmRegistry, registries, describeProviders, providerConfigKeys };
+/** Retired model ID maps declared by each registered provider. */
+function deprecatedModelMaps(): { stt: Record<string, Record<string, string>>; llm: Record<string, Record<string, string>> } {
+  const stt: Record<string, Record<string, string>> = {};
+  for (const p of sttRegistry.list()) {
+    if (p._deprecatedModels) stt[p.id] = p._deprecatedModels;
+  }
+  const llm: Record<string, Record<string, string>> = {};
+  for (const p of llmRegistry.list()) {
+    if (p._deprecatedModels) llm[p.id] = p._deprecatedModels;
+  }
+  return { stt, llm };
+}
+
+export { sttRegistry, llmRegistry, registries, describeProviders, providerConfigKeys, deprecatedModelMaps };

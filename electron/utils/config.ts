@@ -1,9 +1,9 @@
 import Store from 'electron-store';
 import type { CalendarSyncMinutes, Config, LlmFallback, ProviderConfigFields, ThemeSetting } from '../shared';
 import { DEFAULT_SYSTEM_PROMPT } from '../services/prompts';
-import { sttRegistry, llmRegistry, providerConfigKeys } from '../providers';
+import { sttRegistry, llmRegistry, providerConfigKeys, deprecatedModelMaps } from '../providers';
 import type { Registry } from '../providers/registry';
-import { migrateLegacyModels } from './configMigration';
+import { migrateLegacyModels, migrateProviderModels } from './configMigration';
 import { LEGACY_GOOGLE_KEYS, DEFAULT_SYNC_MINUTES, migrateLegacyCalendar, sanitizeSources, normalizeSyncMinutes } from '../calendar/calendar-sources';
 // uuid is ESM-only in its types but loads fine through require(); keep it a plain synchronous require.
 const { v4: uuidv4 } = require('uuid');
@@ -65,6 +65,8 @@ interface StoredConfig {
   // Kept by services/updater.ts.
   lastSeenVersion?: string;
   updateRelaunchHiddenAt?: number;
+  // Tracks one-time provider model migrations so Enterprise users aren't re-migrated.
+  modelMigrationVersion?: number;
 }
 
 const schema = {
@@ -224,12 +226,16 @@ const schema = {
     type: 'number',
     default: DEFAULT_RETENTION_DAYS,
   },
+  modelMigrationVersion: {
+    type: 'number',
+    default: 0,
+  },
 };
 
 // Provider credential/option keys (API keys, project IDs, ...) come from the provider registries.
 const providerSchema: Record<string, { type: string; default: string }> = {};
 for (const field of providerConfigKeys()) {
-  providerSchema[field.configKey] = { type: 'string', default: '' };
+  providerSchema[field.configKey] = { type: 'string', default: field.defaultValue ?? '' };
 }
 
 // The schema is assembled from the registries at runtime, so it can't satisfy the per-key schema type.
@@ -251,6 +257,17 @@ function applyLegacyMigration() {
   for (const [key, value] of Object.entries(set)) store.set(key, value);
   // The keys come from the migrations: they are StoredConfig's legacy keys.
   for (const key of remove) store.delete(key as keyof StoredConfig);
+
+  const providerMigration = migrateProviderModels(
+    {
+      llmModels: store.get('llmModels'),
+      sttModels: store.get('sttModels'),
+      llmFallback: store.get('llmFallback'),
+      modelMigrationVersion: store.get('modelMigrationVersion'),
+    },
+    deprecatedModelMaps(),
+  );
+  for (const [key, value] of Object.entries(providerMigration.set)) store.set(key, value);
 
   const rawCalendar: Record<string, unknown> = { calendars: store.get('calendars') };
   for (const key of LEGACY_GOOGLE_KEYS) rawCalendar[key] = store.get(key);
@@ -283,7 +300,8 @@ function getConfig(): Config {
   // One entry per credential or option the providers declare; `Config` lists today's keys.
   const providerFields = {} as ProviderConfigFields;
   for (const field of providerConfigKeys()) {
-    (providerFields as unknown as Record<string, string>)[field.configKey] = (store.get(field.configKey) as string | undefined) || '';
+    (providerFields as unknown as Record<string, string>)[field.configKey] =
+      (store.get(field.configKey) as string | undefined) || field.defaultValue || '';
   }
 
   const notionToken = store.get('notionToken') || store.get('notionApiKey') || '';

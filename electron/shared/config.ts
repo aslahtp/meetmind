@@ -20,13 +20,25 @@ export interface LlmFallback {
 /** Credentials and options contributed by the STT / LLM providers. */
 export interface ProviderConfigFields {
   geminiApiKey: string;
+  geminiThinkingLevel: string;
   claudeApiKey: string;
+  claudeEffort: string;
   groqApiKey: string;
+  groqReasoningEffort: string;
+  groqSttLanguage: string;
+  groqSttPrompt: string;
   sarvamApiKey: string;
+  sarvamMode: string;
+  sarvamLanguageCode: string;
+  sarvamKeyterms: string;
   assemblyAiApiKey: string;
   assemblyAiPrompt: string;
+  assemblyAiKeyterms: string;
+  assemblyAiLanguage: string;
   googleApiKey: string;
   googleCloudProjectId: string;
+  googleCloudLocation: string;
+  googleLanguage: string;
   googleCloudStorageBucket: string;
   googleCloudStorageKeyPath: string;
 }

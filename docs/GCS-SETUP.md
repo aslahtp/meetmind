@@ -1,6 +1,8 @@
-# GCS setup for Speech-to-Text v2 BatchRecognize
+# Google Cloud setup for Speech-to-Text v2 (Chirp 3) & BatchRecognize
 
-MeetMind can use **Speech-to-Text v2 BatchRecognize** for long meetings without chunking. BatchRecognize only accepts audio from **Google Cloud Storage** (GCS). This guide sets up the bucket and credentials.
+MeetMind uses **Speech-to-Text v2 (`chirp_3` / `chirp_2`)** whenever a **Project ID** is set. Speech-to-Text v2 does **not** accept API keys — it requires a **service account JSON key** (or `GOOGLE_APPLICATION_CREDENTIALS`) and a regional/multi-regional endpoint (`us` or `eu`, never `global`).
+
+Adding a **Google Cloud Storage** (GCS) bucket lets MeetMind use **BatchRecognize** for long meetings in one request without chunking (with speaker diarization on `chirp_3`). BatchRecognize only accepts audio from GCS.
 
 ---
 
@@ -9,16 +11,16 @@ MeetMind can use **Speech-to-Text v2 BatchRecognize** for long meetings without 
 
 | Who / What                 | Purpose                                            | Access needed                                             |
 | -------------------------- | -------------------------------------------------- | --------------------------------------------------------- |
-| **Your app (MeetMind)**    | Upload WAV to GCS, then delete after transcription | **Write + Delete** on the bucket (or a folder in it)      |
-| **Speech-to-Text service** | Read the WAV from GCS to transcribe                | **Read** on the bucket (same project = usually automatic) |
+| **Your app (MeetMind)**    | Authenticate v2 requests + upload/delete WAV in GCS | **Cloud Speech Client** + **Storage Object Admin** (if using a bucket) |
+| **Speech-to-Text service** | Read the WAV from GCS to transcribe                | **Storage Object Viewer** on the bucket (same project = usually automatic) |
 
 
 You will:
 
-1. Create a GCS bucket (same project as Speech-to-Text).
-2. Create a **service account** for MeetMind with access to that bucket.
+1. Enable **Cloud Speech-to-Text API** (and **Billing**) in your project.
+2. Create a **service account** with **Cloud Speech Client** (plus bucket access if using BatchRecognize).
 3. Download the service account **JSON key** and point MeetMind to it.
-4. Ensure the **Speech-to-Text service agent** can read from the bucket (same project is enough in most cases).
+4. *(Optional, recommended for long meetings)* Create a GCS bucket so MeetMind can run **BatchRecognize** without chunking.
 
 ---
 
@@ -97,13 +99,14 @@ In MeetMind **Settings**:
 
 | Field                                   | Value                                                                                     |
 | --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| **Google Cloud API Key**                | Your Speech-to-Text API key (unchanged).                                                  |
-| **Google Cloud Project ID**             | Your GCP project ID (e.g. `my-project-123`).                                              |
-| **GCS bucket (optional)**               | Bucket name only (e.g. `meetmind-transcribe`).                                            |
-| **Service account key path (optional)** | Full path to the JSON key file, or leave empty if using `GOOGLE_APPLICATION_CREDENTIALS`. |
+| **Google Cloud STT API Key**            | Your API key (used for v1 `Latest Long` and quick key check).                             |
+| **Google Cloud Project ID**             | Your GCP project ID (e.g. `my-project-123`). Required for Speech-to-Text v2.              |
+| **Service account key path (required for v2)** | Full path to the JSON key file, or leave empty if using `GOOGLE_APPLICATION_CREDENTIALS`. |
+| **Cloud Storage bucket (optional)**     | Bucket name only (e.g. `meetmind-transcribe`). Enables BatchRecognize with no chunking.   |
+| **Speech-to-Text v2 region**            | `us` (recommended) or `eu` for Chirp 3 (Chirp 3 does not run on `global`).                |
 
 
-With **Project ID** and **GCS bucket** set, MeetMind will use **BatchRecognize** for all v2 transcriptions (no chunking). If the bucket is left empty, v2 will use chunked sync recognize instead.
+With **Project ID**, **Service account key**, and **GCS bucket** set, MeetMind uses **BatchRecognize** for v2 transcriptions (no chunking, with speaker diarization on Chirp 3). If the bucket is left empty, v2 uses chunked sync `recognize` on the configured regional endpoint instead.
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "name": "meetmind",
-  "version": "4.19.4",
+  "version": "4.20.0",
   "description": "Open-source AI meeting notes app for Windows, macOS and Linux: record Google Meet and Zoom calls, transcribe with AssemblyAI, Google STT, Sarvam AI or Groq, summarize with Gemini, Groq or Claude, and sync to Notion.",
   "keywords": [
     "ai-meeting-notes",
@@ -66,10 +66,10 @@
   },
   "dependencies": {
     "@google-cloud/storage": "^7.22.0",
-    "@google/genai": "^3.2.0",
+    "@google/genai": "^3.6.1",
     "@googleapis/calendar": "^20.1.0",
     "@notionhq/client": "^2.3.0",
-    "assemblyai": "^4.42.0",
+    "assemblyai": "^4.43.4",
     "electron-store": "^8.2.0",
     "electron-updater": "^6.8.11",
     "fluent-ffmpeg": "^2.1.3",

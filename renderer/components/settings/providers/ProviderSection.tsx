@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AudioWaveform, BrainCircuit, LifeBuoy } from 'lucide-react';
 import { PasswordField, TextField, StatusDot, AvatarTile } from '../../ui/index';
 import type { LucideIcon } from 'lucide-react';
-import type { CredentialField, ProviderDescriptor, ProviderDescriptors, ProviderKind, Outcome } from '@shared';
+import type { CredentialField, ProviderDescriptors, ProviderKind, Outcome } from '@shared';
 import { errorMessage } from '../../../lib/errors';
 import type { FormChange, ProviderFieldKey, SettingsForm } from '../types';
 import { SettingsGroup, KeyGuide, TestAction, RadioCardGroup, ExternalLink } from '../SettingsParts';
@@ -47,24 +47,47 @@ const KINDS: Record<ProviderKind, KindCopy> = {
 // A descriptor's `configKey` names one of the provider fields in config (`ProviderConfigFields`).
 const fieldKey = (field: CredentialField) => field.configKey as ProviderFieldKey;
 
-interface CredentialFieldsProps {
+interface ProviderFieldsProps {
   kind: ProviderKind;
-  provider: ProviderDescriptor;
+  providerId: string;
+  fields: CredentialField[];
   form: SettingsForm;
   onChange: FormChange;
 }
 
-function CredentialFields({ kind, provider, form, onChange }: CredentialFieldsProps) {
-  return provider.credentials.map((field) => {
+function ProviderFields({ kind, providerId, fields, form, onChange }: ProviderFieldsProps) {
+  return fields.map((field) => {
+    const id = `${kind}-${providerId}-${field.configKey}`;
+    const key = fieldKey(field);
+    if (field.type === 'select') {
+      const hintId = typeof field.hint === 'string' ? `${id}-hint` : undefined;
+      return (
+        <div key={field.configKey}>
+          <label htmlFor={id} className="label">{field.label}</label>
+          <select
+            id={id}
+            aria-describedby={hintId}
+            value={form[key] || field.defaultValue || ''}
+            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => onChange(key, e.target.value)}
+            className="input"
+          >
+            {(field.choices || []).map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
+            ))}
+          </select>
+          {typeof field.hint === 'string' && <p id={hintId} className="hint mt-8">{field.hint}</p>}
+        </div>
+      );
+    }
     const Field = field.type === 'password' ? PasswordField : TextField;
     return (
       <Field
         key={field.configKey}
-        id={`${kind}-${provider.id}-${field.configKey}`}
+        id={id}
         label={field.label}
         hint={typeof field.hint === 'string' ? field.hint : undefined}
-        value={form[fieldKey(field)] || ''}
-        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(fieldKey(field), e.target.value)}
+        value={form[key] || ''}
+        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(key, e.target.value)}
         placeholder={field.placeholder}
       />
     );
@@ -82,6 +105,8 @@ function FallbackPicker({ providers, form, onChange }: FallbackPickerProps) {
   const fb = form.llmFallback || {};
   const fbProvider = findProvider(providers, 'llm', fb.provider);
   const fbLatest = fbProvider?.latestModels ?? [];
+  const fbOlder = fbProvider?.olderModels ?? [];
+  const hasGroups = fbLatest.length > 0 || fbOlder.length > 0;
 
   const setFallbackProvider = (id: string) => {
     const p = findProvider(providers, 'llm', id);
@@ -119,18 +144,27 @@ function FallbackPicker({ providers, form, onChange }: FallbackPickerProps) {
               onChange={(e) => onChange('llmFallback', { provider: fbProvider.id, model: e.target.value })}
               className="input"
             >
-              {fbLatest.length > 0 ? (
+              {hasGroups ? (
                 <>
-                  <optgroup label="Pinned">
+                  <optgroup label="Current">
                     {fbProvider.models.map((m) => (
                       <option key={m.id} value={m.id}>{m.name} — {m.badge}</option>
                     ))}
                   </optgroup>
-                  <optgroup label="Latest (auto-updating)">
-                    {fbLatest.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
-                    ))}
-                  </optgroup>
+                  {fbLatest.length > 0 && (
+                    <optgroup label="Latest (auto-updating)">
+                      {fbLatest.map((m) => (
+                        <option key={m.id} value={m.id}>{m.name}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {fbOlder.length > 0 && (
+                    <optgroup label="Older">
+                      {fbOlder.map((m) => (
+                        <option key={m.id} value={m.id}>{m.name} — {m.badge}</option>
+                      ))}
+                    </optgroup>
+                  )}
                 </>
               ) : fbProvider.models.map((m) => (
                 <option key={m.id} value={m.id}>{m.name} — {m.badge}</option>
@@ -188,7 +222,9 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
     setResult(null);
     try {
       const values: Record<string, string> = {};
-      for (const f of provider.credentials) values[f.configKey] = form[fieldKey(f)] || '';
+      for (const f of [...provider.credentials, ...(provider.options || [])]) {
+        values[f.configKey] = form[fieldKey(f)] || f.defaultValue || '';
+      }
       setResult(await window.meetmind.providers.test({ kind, id: provider.id, values, model }));
     } catch (err) {
       setResult({ success: false, error: errorMessage(err) });
@@ -242,7 +278,7 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
         aside={link && <ExternalLink href={link.href}>{link.label}</ExternalLink>}
       >
         <div className="space-y-16">
-          <CredentialFields kind={kind} provider={provider} form={form} onChange={onChange} />
+          <ProviderFields kind={kind} providerId={provider.id} fields={provider.credentials} form={form} onChange={onChange} />
           <KeyGuide steps={provider.guide} />
         </div>
       </SettingsGroup>
@@ -261,6 +297,11 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
           onChange={setModel}
           toggle={kind === 'llm'}
         />
+        {provider.options && provider.options.length > 0 && (
+          <div className="rule pt-24 space-y-16">
+            <ProviderFields kind={kind} providerId={provider.id} fields={provider.options} form={form} onChange={onChange} />
+          </div>
+        )}
         {provider.capabilities?.diarization === false && (
           <p className="hint">This engine does not identify speakers, so every line is labelled "Speaker 1".</p>
         )}

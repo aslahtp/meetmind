@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { TextField, SegmentedControl } from '../../ui/index';
 import { RadioCardGroup } from '../SettingsParts';
 import type { ModelOption, ProviderDescriptor } from '@shared';
@@ -15,7 +16,9 @@ const MODE_HINTS: Record<ModelMode, string> = {
 /** Which picker a saved model ID belongs to. */
 export function modelMode(provider: ProviderDescriptor, value: string | undefined): ModelMode {
   if (provider.latestModels?.some((m) => m.id === value)) return 'latest';
-  if (!value || provider.models.some((m) => m.id === value)) return 'pinned';
+  if (!value || provider.models.some((m) => m.id === value) || provider.olderModels?.some((m) => m.id === value)) {
+    return 'pinned';
+  }
   return provider.allowCustomModel ? 'custom' : 'pinned';
 }
 
@@ -47,10 +50,46 @@ function ModelCards({ label, models, value, onChange }: ModelCardsProps) {
   );
 }
 
+interface OlderModelsSectionProps {
+  label: string;
+  models: ModelOption[];
+  value: string;
+  onChange: (id: string) => void;
+}
+
+function OlderModelsSection({ label, models, value, onChange }: OlderModelsSectionProps) {
+  const hasSelectedOlder = models.some((m) => m.id === value);
+  const [open, setOpen] = useState(hasSelectedOlder);
+
+  useEffect(() => {
+    if (hasSelectedOlder) setOpen(true);
+  }, [hasSelectedOlder]);
+
+  if (!models.length) return null;
+
+  return (
+    <details open={open} className="group">
+      <summary
+        onClick={(e) => {
+          e.preventDefault();
+          setOpen((v) => !v);
+        }}
+        className="inline-flex items-center gap-8 cursor-pointer list-none text-caption font-medium text-graphite hover:text-ink [&::-webkit-details-marker]:hidden"
+      >
+        <ChevronRight size={14} strokeWidth={2} className="transition-transform duration-150 group-open:rotate-90" aria-hidden="true" />
+        Show older models ({models.length})
+      </summary>
+      <div className="mt-16">
+        <ModelCards label={`${label} (older models)`} models={models} value={value} onChange={onChange} />
+      </div>
+    </details>
+  );
+}
+
 /**
- * Model picker for a provider: curated cards plus, when the provider allows it,
- * a free-text field for any other model ID. A saved ID outside the curated list
- * shows up in the text field with no card selected.
+ * Model picker for a provider: curated cards (plus a collapsible "Show older models"
+ * list when `olderModels` is present) and, when the provider allows it, a free-text
+ * field for any other model ID.
  *
  * With `toggle` (or `latestModels`, auto-updating aliases such as `gemini-flash-latest`)
  * it shows a Latest / Pinned / Custom toggle instead, one picker at a time; Latest only
@@ -67,6 +106,7 @@ interface ModelSelectProps {
 
 export default function ModelSelect({ idPrefix, label, provider, value, onChange, toggle = false }: ModelSelectProps) {
   const latestModels = provider.latestModels ?? [];
+  const olderModels = provider.olderModels ?? [];
   const hasLatest = latestModels.length > 0;
   const useToggle = hasLatest || (toggle && provider.allowCustomModel);
   const [mode, setMode] = useState<ModelMode>(() => modelMode(provider, value));
@@ -96,6 +136,7 @@ export default function ModelSelect({ idPrefix, label, provider, value, onChange
     return (
       <div className="space-y-16">
         <ModelCards label={label} models={provider.models} value={value} onChange={onChange} />
+        <OlderModelsSection label={label} models={olderModels} value={value} onChange={onChange} />
         {customField}
       </div>
     );
@@ -126,7 +167,12 @@ export default function ModelSelect({ idPrefix, label, provider, value, onChange
         />
         <p className="hint">{MODE_HINTS[mode]}</p>
       </div>
-      {mode === 'pinned' && <ModelCards label={label} models={provider.models} value={value} onChange={onChange} />}
+      {mode === 'pinned' && (
+        <div className="space-y-16">
+          <ModelCards label={label} models={provider.models} value={value} onChange={onChange} />
+          <OlderModelsSection label={label} models={olderModels} value={value} onChange={onChange} />
+        </div>
+      )}
       {mode === 'latest' && <ModelCards label={label} models={latestModels} value={value} onChange={onChange} />}
       {mode === 'custom' && customField}
     </div>

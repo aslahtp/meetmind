@@ -49,7 +49,7 @@ export function providerConfigKeys(providers: Providers): string[] {
   const kinds: ProviderKind[] = ['stt', 'llm'];
   for (const kind of kinds) {
     for (const p of providers?.[kind] || []) {
-      for (const f of p.credentials) keys.add(f.configKey);
+      for (const f of [...p.credentials, ...(p.options || [])]) keys.add(f.configKey);
     }
   }
   return [...keys];
