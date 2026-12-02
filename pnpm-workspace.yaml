@@ -28,3 +28,17 @@ verifyDepsBeforeRun: warn
 # picks versions itself, so .github/dependabot.yml has its own (longer, 7-day) `cooldown`.
 # To take an urgent fix sooner, add it to `minimumReleaseAgeExclude` and remove it afterwards.
 minimumReleaseAge: 1440
+# postcss-selector-parser below 6.1.5 has GHSA-rj75-hqrm-r3gf, and @tailwindcss/typography@0.5.20
+# pins 6.0.10. 6.1.6 is broken: it dropped `cssesc` from its dependencies but still requires it,
+# so Tailwind fails to load. Remove this once a release after 6.1.6 declares `cssesc` again.
+# electron-builder 26 still asks for minimatch 10 (and @electron/universal for 9), which have
+# GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4. minimatch 11 keeps the Minimatch API they use
+# (`set`, `negate`, `match`); `pnpm run build:dir` packages the same files with either. Remove
+# these two once electron-builder depends on minimatch 11.0.8 or later itself.
+# `tar` is deliberately not overridden: electron-builder and node-gyp need tar 7 (dev only, and
+# `pnpm audit --prod` is clean). tar 8 is a web-streams rewrite whose extract() no longer returns
+# a stream, which node-gyp pipes into. Upgrade once they move to tar 8 themselves.
+overrides:
+  "postcss-selector-parser@6": 6.1.5
+  "app-builder-lib>minimatch": 11.0.10
+  "@electron/universal>minimatch": 11.0.10
