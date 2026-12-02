@@ -12,14 +12,22 @@ export interface ProviderLink {
   label: string;
 }
 
+export interface ProviderOptionChoice {
+  value: string;
+  label: string;
+}
+
 /** One credential or option stored in config under `configKey`. */
 export interface CredentialField {
   configKey: string;
   label: string;
-  type: 'password' | 'text';
+  type: 'password' | 'text' | 'select';
   placeholder?: string;
+  hint?: string;
   link?: ProviderLink;
   required?: boolean;
+  defaultValue?: string;
+  choices?: ProviderOptionChoice[];
   [key: string]: unknown;
 }
 
@@ -50,10 +58,12 @@ export interface ProviderDescriptor {
   pricing?: string;
   description?: string;
   credentials: CredentialField[];
+  /** Non-credential model/transcription options shown in the Model card. */
+  options?: CredentialField[];
   guide?: GuideStep[];
   models: ModelOption[];
-  /** Auto-updating aliases (e.g. Gemini's `*-latest`). */
-  latestModels?: ModelOption[];
+  /** Previous-generation models still supported by the provider, tucked behind a collapsible toggle. */
+  olderModels?: ModelOption[];
   defaultModel: string;
   allowCustomModel?: boolean;
   /** STT only. */
@@ -107,7 +117,9 @@ export interface STTProvider extends ProviderDescriptor {
   _internals?: {
     parseGroqSegments: (response: unknown, offsetSeconds?: number) => TranscriptSegment[];
   };
-  _requestOptions?: (args: { wavPath: string; model: string; prompt?: unknown }) => Record<string, unknown>;
+  _requestOptions?: (args: { wavPath: string; model: string; prompt?: unknown; keyterms?: unknown; language?: unknown }) => Record<string, unknown>;
+  /** Retired model IDs mapped to their replacements (not sent to the renderer). */
+  _deprecatedModels?: Record<string, string>;
   transcribe: (args: STTTranscribeArgs, deps?: ProviderDeps) => Promise<TranscriptSegment[]>;
   test: (args: ProviderTestArgs, deps?: ProviderDeps) => Promise<void>;
 }

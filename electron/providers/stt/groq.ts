@@ -50,7 +50,21 @@ function parseGroqSegments(input: unknown, offsetSeconds = 0) {
 
 async function transcribeChunk(
   audioBuffer: Uint8Array<ArrayBuffer>,
-  { apiKey, model, fetchImpl, sleepImpl }: { apiKey: string; model: string; fetchImpl: typeof fetch; sleepImpl: (ms: number) => Promise<void> }
+  {
+    apiKey,
+    model,
+    language,
+    prompt,
+    fetchImpl,
+    sleepImpl,
+  }: {
+    apiKey: string;
+    model: string;
+    language?: string;
+    prompt?: string;
+    fetchImpl: typeof fetch;
+    sleepImpl: (ms: number) => Promise<void>;
+  }
 ) {
   for (let attempt = 0; ; attempt++) {
     // FormData bodies are single-use, so rebuild on every attempt.
@@ -60,6 +74,8 @@ async function transcribeChunk(
     form.append('response_format', 'verbose_json');
     form.append('temperature', '0');
     form.append('timestamp_granularities[]', 'segment');
+    if (language) form.append('language', language);
+    if (prompt) form.append('prompt', prompt);
 
     try {
       return await fetchJson(
@@ -93,6 +109,8 @@ async function transcribe({ wavPath, model, config, onProgress }: STTTranscribeA
   const durationSeconds = deps.durationSeconds ?? getWavDurationSeconds(wavPath);
   const chunks = planChunks(durationSeconds, CHUNK_SECONDS, OVERLAP_SECONDS);
   const extract = deps.extractChunk || extractWavChunkBuffer;
+  const language = (config.groqSttLanguage || '').trim();
+  const prompt = (config.groqSttPrompt || '').trim();
 
   logger.info('Groq STT', { model, chunkCount: chunks.length, durationSeconds: Math.round(durationSeconds) });
   onProgress?.(0);
@@ -101,7 +119,7 @@ async function transcribe({ wavPath, model, config, onProgress }: STTTranscribeA
   for (let i = 0; i < chunks.length; i++) {
     const { start, end } = chunks[i];
     const audio = extract(wavPath, start, end);
-    const response = await transcribeChunk(audio, { apiKey, model, fetchImpl, sleepImpl });
+    const response = await transcribeChunk(audio, { apiKey, model, language, prompt, fetchImpl, sleepImpl });
     groups.push(parseGroqSegments(response, start));
     onProgress?.((i + 1) / chunks.length);
   }
@@ -113,13 +131,19 @@ async function transcribe({ wavPath, model, config, onProgress }: STTTranscribeA
   return segments;
 }
 
-async function test({ config }: ProviderTestArgs, deps: ProviderDeps = {}) {
+async function test({ config, model }: ProviderTestArgs, deps: ProviderDeps = {}) {
   const apiKey = config.groqApiKey;
   if (!apiKey || !apiKey.trim()) throw new Error('Groq API key is required');
-  await fetchJson(`${GROQ_BASE}/models`, { headers: authHeaders(apiKey) }, {
+  const res = (await fetchJson(`${GROQ_BASE}/models`, { headers: authHeaders(apiKey) }, {
     label: 'Groq',
     fetchImpl: deps.fetchImpl || globalThis.fetch,
-  });
+  })) as { data?: Array<{ id?: string }> } | null;
+  if (model && Array.isArray(res?.data) && res.data.length > 0) {
+    const found = res.data.some((m) => m?.id === model);
+    if (!found) {
+      throw new Error(`Groq model "${model}" was not found in your available models list.`);
+    }
+  }
 }
 
 const provider: STTProvider = {
@@ -139,6 +163,33 @@ const provider: STTProvider = {
       hint: 'The same Groq key is used for Groq note generation.',
       link: { href: 'https://console.groq.com/keys', label: 'Groq console' },
       required: true,
+    },
+  ],
+  options: [
+    {
+      configKey: 'groqSttLanguage',
+      label: 'Spoken language',
+      type: 'select',
+      defaultValue: '',
+      hint: 'Setting a language when known speeds up Whisper and reduces misdetections.',
+      choices: [
+        { value: '', label: 'Auto-detect (99+ languages)' },
+        { value: 'en', label: 'English' },
+        { value: 'ml', label: 'Malayalam' },
+        { value: 'hi', label: 'Hindi' },
+        { value: 'ta', label: 'Tamil' },
+        { value: 'te', label: 'Telugu' },
+        { value: 'es', label: 'Spanish' },
+        { value: 'fr', label: 'French' },
+        { value: 'de', label: 'German' },
+      ],
+    },
+    {
+      configKey: 'groqSttPrompt',
+      label: 'Vocabulary hint prompt (optional)',
+      type: 'text',
+      placeholder: 'e.g. MeetMind, Kubernetes, acronyms, speaker names',
+      hint: 'Optional spelling or jargon hints for Whisper (up to ~224 tokens).',
     },
   ],
   guide: [

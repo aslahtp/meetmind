@@ -67,11 +67,13 @@ function createRegistry<P extends AnyProvider = AnyProvider>(kind: ProviderKind,
     return out as ProviderDescriptor;
   }
 
-  /** Every config key a provider stores (credentials + extra options). */
+  /** Every config key a provider stores (credentials + options). */
   function configKeys() {
     const keys: Array<CredentialField & { providerId: string }> = [];
     for (const provider of providers.values()) {
-      for (const field of provider.credentials) keys.push({ ...field, providerId: provider.id });
+      for (const field of [...provider.credentials, ...(provider.options || [])]) {
+        keys.push({ ...field, providerId: provider.id });
+      }
     }
     return keys;
   }
@@ -81,7 +83,7 @@ function createRegistry<P extends AnyProvider = AnyProvider>(kind: ProviderKind,
     const model = typeof saved === 'string' ? saved.trim() : '';
     if (!model) return provider.defaultModel;
     if (provider.allowCustomModel) return model;
-    const known = [...provider.models, ...(provider.latestModels || [])];
+    const known = [...provider.models, ...(provider.olderModels || [])];
     return known.some((m) => m.id === model) ? model : provider.defaultModel;
   }
 

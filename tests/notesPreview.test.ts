@@ -109,7 +109,7 @@ describe('generateNotes onPreview', () => {
     const previews: NotesPreviewUpdate[] = [];
     await generateNotes(transcript, config, { onPreview: (p) => previews.push(p) });
     expect(previews.map((p) => p.notes?._rawMarkdown ?? null)).toEqual([null, '# Ti', '# Title\n\nBody']);
-    expect(previews[0]).toMatchObject({ attempt: 0, provider: 'groq', model: 'llama-3.3-70b-versatile' });
+    expect(previews[0]).toMatchObject({ attempt: 0, provider: 'groq', model: 'openai/gpt-oss-120b' });
     // Each snapshot carries a growing progress estimate.
     const progress = previews.map((p) => p.progress ?? 0);
     expect(progress[1]).toBeGreaterThan(0);

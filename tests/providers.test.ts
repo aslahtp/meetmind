@@ -4,17 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { sttRegistry, llmRegistry, describeProviders, providerConfigKeys } from '../electron/providers/index';
+import { sttRegistry, llmRegistry, describeProviders, providerConfigKeys, deprecatedModelMaps } from '../electron/providers/index';
 import { createRegistry, type Registry } from '../electron/providers/registry';
 import type { Config, ProviderDescriptor } from '../electron/shared';
 import * as wav from '../electron/providers/shared/wav';
+import googleStt from '../electron/providers/stt/google';
+import sarvamStt from '../electron/providers/stt/sarvam';
 import groqStt from '../electron/providers/stt/groq';
 import groqLlm from '../electron/providers/llm/groq';
 import claudeLlm from '../electron/providers/llm/claude';
 import geminiLlm from '../electron/providers/llm/gemini';
 import { readEvents } from '../electron/providers/shared/sse';
 import { generateNotes } from '../electron/services/notes';
-import { migrateLegacyModels } from '../electron/utils/configMigration';
+import { migrateLegacyModels, migrateProviderModels } from '../electron/utils/configMigration';
 
 type FetchMock = Mock<typeof fetch>;
 
@@ -90,11 +92,13 @@ describe('provider registry contract', () => {
         }
       });
 
-      it('keeps latest-model aliases unique and separate from the pinned models', () => {
+      it('keeps older models unique and separate from current models', () => {
         for (const p of registry.list()) {
-          const latest = (p.latestModels || []).map((m) => m.id);
-          expect(new Set(latest).size).toBe(latest.length);
-          for (const id of latest) expect(p.models.some((m) => m.id === id)).toBe(false);
+          const older = (p.olderModels || []).map((m) => m.id);
+          expect(new Set(older).size).toBe(older.length);
+          for (const id of older) {
+            expect(p.models.some((m) => m.id === id)).toBe(false);
+          }
         }
       });
     });
@@ -131,28 +135,30 @@ describe('provider registry contract', () => {
     expect(() => reg.register(ok)).toThrow(/Duplicate/);
   });
 
-  it('resolves models against the curated list unless custom IDs are allowed', () => {
+  it('resolves models against the curated and older lists unless custom IDs are allowed', () => {
     const strict = sttRegistry.get('assemblyai');
     expect(sttRegistry.resolveModel(strict, 'nope')).toBe(strict.defaultModel);
+    expect(sttRegistry.resolveModel(strict, 'universal-3-5-pro')).toBe('universal-3-5-pro');
+    expect(sttRegistry.resolveModel(strict, 'universal-2')).toBe('universal-2');
+    const google = sttRegistry.get('google');
+    expect(sttRegistry.resolveModel(google, 'chirp_2')).toBe('chirp_2');
+    expect(sttRegistry.resolveModel(google, 'latest_long')).toBe('latest_long');
     const open = llmRegistry.get('groq');
     expect(llmRegistry.resolveModel(open, 'my/custom-model')).toBe('my/custom-model');
     expect(llmRegistry.resolveModel(open, '')).toBe(open.defaultModel);
   });
 
-  it('offers Gemini\'s auto-updating latest aliases', () => {
-    expect(llmRegistry.get('gemini').latestModels!.map((m) => m.id)).toEqual([
-      'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-pro-latest',
-    ]);
+  it('registers provider options alongside credentials without duplicating keys', () => {
+    const keys = providerConfigKeys().map((k) => k.configKey);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toEqual(expect.arrayContaining([
+      'sarvamMode', 'sarvamKeyterms', 'assemblyAiKeyterms', 'googleCloudLocation',
+      'geminiThinkingLevel', 'claudeEffort', 'groqReasoningEffort',
+    ]));
   });
 
-  it('accepts a latest alias even when custom IDs are not allowed', () => {
-    const reg = createRegistry('llm', ['generate', 'test']);
-    const p = reg.register({
-      id: 'x', name: 'X', credentials: [], models: [{ id: 'm1', name: 'm1' }], latestModels: [{ id: 'x-latest', name: 'x-latest' }],
-      defaultModel: 'm1', generate() {}, test() {},
-    });
-    expect(reg.resolveModel(p, 'x-latest')).toBe('x-latest');
-    expect(reg.resolveModel(p, 'other')).toBe('m1');
+  it('does not expose rolling -latest aliases on Gemini', () => {
+    expect(llmRegistry.get('gemini').latestModels).toBeUndefined();
   });
 });
 
@@ -173,7 +179,7 @@ describe('Groq STT', () => {
     expect(segs).toEqual([{ speaker: 'Speaker 1', text: 'Hi', startTime: 601, endTime: 602 }]);
   });
 
-  it('transcribes chunks, offsets timestamps and retries after a 429', async () => {
+  it('transcribes chunks with optional language and prompt, offsets timestamps and retries after a 429', async () => {
     const file = path.join(os.tmpdir(), `meetmind-groq-${Date.now()}.wav`);
     fs.writeFileSync(file, Buffer.alloc(10));
     const responses = [
@@ -186,7 +192,11 @@ describe('Groq STT', () => {
 
     try {
       const segments = await groqStt.transcribe(
-        { wavPath: file, model: 'whisper-large-v3-turbo', config: { groqApiKey: 'gsk_x' } },
+        {
+          wavPath: file,
+          model: 'whisper-large-v3-turbo',
+          config: { groqApiKey: 'gsk_x', groqSttLanguage: 'en', groqSttPrompt: 'MeetMind' },
+        },
         { fetchImpl, sleepImpl, durationSeconds: 900, extractChunk: () => Buffer.alloc(4) }
       );
       expect(segments.map((s) => s.text)).toEqual(['first', 'second']);
@@ -194,10 +204,23 @@ describe('Groq STT', () => {
       expect(sleepImpl).toHaveBeenCalledWith(1000);
       const init = initOf(fetchImpl);
       expect((init.headers as Record<string, string>).Authorization).toBe('Bearer gsk_x');
-      expect((init.body as FormData).get('model')).toBe('whisper-large-v3-turbo');
+      const form = init.body as FormData;
+      expect(form.get('model')).toBe('whisper-large-v3-turbo');
+      expect(form.get('language')).toBe('en');
+      expect(form.get('prompt')).toBe('MeetMind');
     } finally {
       fs.unlinkSync(file);
     }
+  });
+
+  it('verifies custom STT model presence during test()', async () => {
+    const fetchImpl = async () => fakeResponse(200, { data: [{ id: 'whisper-large-v3-turbo' }] });
+    await expect(
+      groqStt.test({ config: { groqApiKey: 'gsk_x' }, model: 'whisper-large-v3-turbo' }, { fetchImpl })
+    ).resolves.toBeUndefined();
+    await expect(
+      groqStt.test({ config: { groqApiKey: 'gsk_x' }, model: 'missing-model' }, { fetchImpl })
+    ).rejects.toThrow(/not found/);
   });
 
   it('requires an API key', async () => {
@@ -225,36 +248,86 @@ describe('SSE reader', () => {
 });
 
 describe('AssemblyAI STT', () => {
-  const options = (model: string, prompt?: string) => assemblyai._requestOptions!({ wavPath: 'a.wav', model, prompt });
+  const options = (model: string, extra: { prompt?: string; keyterms?: string; language?: string } = {}) =>
+    assemblyai._requestOptions!({ wavPath: 'a.wav', model, ...extra });
 
-  it('defaults to Universal-3.5 Pro, including for a saved Universal-3 Pro', () => {
-    expect(assemblyai.defaultModel).toBe('universal-3-5-pro');
-    expect(sttRegistry.resolveModel(assemblyai, '')).toBe('universal-3-5-pro');
-    expect(sttRegistry.resolveModel(assemblyai, 'universal-3-pro')).toBe('universal-3-5-pro');
+  it('defaults to AssemblyAI STT 3.7 while keeping Universal-3.5 Pro and Universal-2 selectable', () => {
+    expect(assemblyai.defaultModel).toBe('assemblyai-stt-3-7');
+    expect(sttRegistry.resolveModel(assemblyai, '')).toBe('assemblyai-stt-3-7');
+    expect(sttRegistry.resolveModel(assemblyai, 'universal-3-5-pro')).toBe('universal-3-5-pro');
     expect(sttRegistry.resolveModel(assemblyai, 'universal-2')).toBe('universal-2');
+    expect(assemblyai._deprecatedModels?.['universal-3-pro']).toBe('assemblyai-stt-3-7');
   });
 
-  it('lets Universal-3.5 Pro detect the language, with Universal-2 for the rest', () => {
-    const o = options('universal-3-5-pro');
-    expect(o.speech_models).toEqual(['universal-3-5-pro', 'universal-2']);
-    expect(o.language_detection).toBe(true);
-    expect(o.language_codes).toBeUndefined(); // can't be combined with language_detection
-    expect(o.speaker_labels).toBe(true);
+  it('lets STT 3.7 and Universal-3.5 Pro detect the language, falling back to Universal-2', () => {
+    const o37 = options('assemblyai-stt-3-7');
+    expect(o37.speech_models).toEqual(['assemblyai-stt-3-7', 'universal-2']);
+    expect(o37.language_detection).toBe(true);
+    expect(o37.language_codes).toBeUndefined();
+    expect(o37.speaker_labels).toBe(true);
+
+    const o35 = options('universal-3-5-pro');
+    expect(o35.speech_models).toEqual(['universal-3-5-pro', 'universal-2']);
+    expect(o35.language_detection).toBe(true);
   });
 
-  it('keeps Universal-2 on its fixed language list', () => {
-    expect(options('universal-2')).toMatchObject({ speech_models: ['universal-2'], language_codes: ['en', 'ml'] });
-    expect(options('universal-2').language_detection).toBeUndefined();
+  it('uses language detection by default on Universal-2, or an explicit language when chosen', () => {
+    expect(options('universal-2')).toMatchObject({ speech_models: ['universal-2'], language_detection: true });
+    expect(options('universal-2', { language: 'en' })).toMatchObject({ speech_models: ['universal-2'], language_code: 'en' });
+    expect(options('universal-2', { language: 'en,ml' })).toMatchObject({ speech_models: ['universal-2'], language_codes: ['en', 'ml'] });
   });
 
-  it('passes a trimmed prompt only when one is set', () => {
-    expect(options('universal-3-5-pro', '  Kubernetes, MeetMind ').prompt).toBe('Kubernetes, MeetMind');
-    expect(options('universal-3-5-pro', '   ').prompt).toBeUndefined();
+  it('parses keyterms_prompt and gates prompt appropriately across models', () => {
+    const o37 = options('assemblyai-stt-3-7', { prompt: '  Weekly standup ', keyterms: 'Kubernetes, MeetMind, Kubernetes\nAPI' });
+    expect(o37.prompt).toBe('Weekly standup');
+    expect(o37.keyterms_prompt).toEqual(['Kubernetes', 'MeetMind', 'API']);
+
+    const o2 = options('universal-2', { prompt: 'Ignored on Universal-2', keyterms: 'MeetMind' });
+    expect(o2.prompt).toBeUndefined();
+    expect(o2.keyterms_prompt).toEqual(['MeetMind']);
+  });
+});
+
+describe('Sarvam STT', () => {
+  it('defaults to Saaras v4, gates keyterms to v4, and keeps Saaras v3 older', () => {
+    expect(sarvamStt.defaultModel).toBe('saaras:v4');
+    expect(sarvamStt.olderModels?.some((m) => m.id === 'saaras:v3')).toBe(true);
+
+    const v4 = sarvamStt._requestOptions!({ wavPath: 'a.wav', model: 'saaras:v4', keyterms: 'MeetMind, UPI, MeetMind' });
+    expect(v4).toMatchObject({ model: 'saaras:v4', mode: 'codemix', language_code: 'unknown', with_diarization: true });
+    expect(v4.keyterms).toEqual(['MeetMind', 'UPI']);
+
+    const v3 = sarvamStt._requestOptions!({ wavPath: 'a.wav', model: 'saaras:v3', keyterms: 'MeetMind' });
+    expect(v3.model).toBe('saaras:v3');
+    expect(v3.keyterms).toBeUndefined();
+  });
+});
+
+describe('Google Cloud STT', () => {
+  it('defaults to Chirp 3 on us multi-region with auto language & diarization, keeping Chirp 2 & Latest Long', () => {
+    expect(googleStt.defaultModel).toBe('chirp_3');
+    expect(googleStt.olderModels?.map((m) => m.id)).toEqual(['chirp_2', 'latest_long']);
+
+    const chirp3 = googleStt._requestOptions!({ wavPath: 'a.wav', model: 'chirp_3', language: 'auto' });
+    expect(chirp3).toMatchObject({
+      location: 'us',
+      model: 'chirp_3',
+      languageCodes: ['auto'],
+      features: { enableAutomaticPunctuation: true, enableWordTimeOffsets: true, diarizationConfig: {} },
+    });
+
+    const chirp2 = googleStt._requestOptions!({ wavPath: 'a.wav', model: 'chirp_2', language: 'auto' });
+    expect(chirp2).toMatchObject({
+      location: 'us',
+      model: 'chirp_2',
+      languageCodes: ['en-US', 'ml-IN'],
+    });
+    expect((chirp2.features as Record<string, unknown>).diarizationConfig).toBeUndefined();
   });
 });
 
 describe('Groq LLM', () => {
-  const base = { systemPrompt: 's', userPrompt: 'u', model: 'llama-3.3-70b-versatile', config: { groqApiKey: 'k' } };
+  const base = { systemPrompt: 's', userPrompt: 'u', model: 'openai/gpt-oss-120b', config: { groqApiKey: 'k' } };
 
   it('streams deltas to onText and returns the trimmed text', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => fakeStream(groqChunks([' # No', 'tes\n\nBody ']), { done: true }));
@@ -263,6 +336,41 @@ describe('Groq LLM', () => {
     expect(text).toBe('# Notes\n\nBody');
     expect(deltas).toEqual([' # No', 'tes\n\nBody ']);
     expect(bodyOf(fetchImpl).stream).toBe(true);
+    expect(bodyOf(fetchImpl).reasoning_format).toBe('parsed');
+  });
+
+  it('handles reasoning effort safely across GPT-OSS, Qwen 3.8, and Enterprise Llama 3.x', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => fakeStream(groqChunks(['ok']), { done: true }));
+    await groqLlm.generate(
+      { ...base, model: 'openai/gpt-oss-120b', config: { groqApiKey: 'k', groqReasoningEffort: 'none' } },
+      { fetchImpl }
+    );
+    expect(bodyOf(fetchImpl, 0).reasoning_effort).toBe('low');
+    expect(bodyOf(fetchImpl, 0).reasoning_format).toBe('parsed');
+
+    await groqLlm.generate(
+      { ...base, model: 'qwen/qwen3.8-27b', config: { groqApiKey: 'k', groqReasoningEffort: 'none' } },
+      { fetchImpl }
+    );
+    expect(bodyOf(fetchImpl, 1).reasoning_effort).toBe('none');
+    expect(bodyOf(fetchImpl, 1).reasoning_format).toBe('parsed');
+
+    await groqLlm.generate(
+      { ...base, model: 'llama-3.3-70b-versatile', config: { groqApiKey: 'k', groqReasoningEffort: 'high' } },
+      { fetchImpl }
+    );
+    expect(bodyOf(fetchImpl, 2).reasoning_effort).toBeUndefined();
+    expect(bodyOf(fetchImpl, 2).reasoning_format).toBeUndefined();
+  });
+
+  it('uses max_completion_tokens and low/none effort in test()', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => fakeResponse(200, { choices: [{ message: { content: 'OK' } }] }));
+    await groqLlm.test({ config: { groqApiKey: 'k' }, model: 'openai/gpt-oss-120b' }, { fetchImpl });
+    const body = bodyOf(fetchImpl);
+    expect(body.max_completion_tokens).toBe(64);
+    expect(body.max_tokens).toBeUndefined();
+    expect(body.reasoning_effort).toBe('low');
+    expect(body.reasoning_format).toBe('parsed');
   });
 
   it('asks again without streaming when a model refuses to stream JSON', async () => {
@@ -300,6 +408,7 @@ describe('Gemini LLM', () => {
   /** Stand-in for @google/genai streaming the given text pieces. */
   interface SdkCalls {
     apiKey?: string;
+    httpOptions?: unknown;
     opts?: unknown;
     prompt?: unknown;
   }
@@ -307,37 +416,91 @@ describe('Gemini LLM', () => {
   interface StreamParams {
     model: string;
     contents: unknown;
-    config?: { systemInstruction?: unknown };
+    config?: { systemInstruction?: unknown; responseMimeType?: unknown; thinkingConfig?: unknown };
   }
 
   function fakeSdk(pieces: string[], calls: SdkCalls, last: object = {}) {
     return {
       GoogleGenAI: class {
-        constructor({ apiKey }: { apiKey: string }) { calls.apiKey = apiKey; }
+        constructor({ apiKey, httpOptions }: { apiKey: string; httpOptions?: unknown }) {
+          calls.apiKey = apiKey;
+          calls.httpOptions = httpOptions;
+        }
         models = {
           async generateContentStream({ model, contents, config }: StreamParams) {
             calls.prompt = contents;
-            calls.opts = { model, systemInstruction: config?.systemInstruction };
+            calls.opts = {
+              model,
+              systemInstruction: config?.systemInstruction,
+              responseMimeType: config?.responseMimeType,
+              thinkingConfig: config?.thinkingConfig,
+            };
             return (async function* () {
               for (const p of pieces) yield { text: p };
               if (!pieces.length) yield { text: undefined, ...last };
             })();
+          },
+          async generateContent({ model, contents, config }: StreamParams) {
+            calls.prompt = contents;
+            calls.opts = { model, thinkingConfig: config?.thinkingConfig };
+            return { text: 'OK' };
           },
         };
       },
     };
   }
 
-  it('streams deltas to onText and returns the trimmed text', async () => {
+  it('uses v1beta, streams deltas to onText, and tunes thinkingLevel on Gemini 4', async () => {
     const calls: SdkCalls = {};
     const deltas: string[] = [];
     const text = await geminiLlm.generate(
-      { systemPrompt: 's', userPrompt: 'u', model: 'gemini-3.8-flash', config: { geminiApiKey: 'g' }, onText: (d) => deltas.push(d) },
+      { systemPrompt: 's', userPrompt: 'u', model: 'gemini-4-hydrogen', json: true, config: { geminiApiKey: 'g' }, onText: (d) => deltas.push(d) },
       { sdk: fakeSdk(['# Notes', '', '\n\nBody '], calls) }
     );
     expect(text).toBe('# Notes\n\nBody');
     expect(deltas).toEqual(['# Notes', '\n\nBody ']);
-    expect(calls).toMatchObject({ apiKey: 'g', prompt: 'u', opts: { model: 'gemini-3.8-flash', systemInstruction: 's' } });
+    expect(calls).toMatchObject({
+      apiKey: 'g',
+      httpOptions: { apiVersion: 'v1beta' },
+      prompt: 'u',
+      opts: {
+        model: 'gemini-4-hydrogen',
+        systemInstruction: 's',
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: 'MEDIUM' },
+      },
+    });
+  });
+
+  it('clamps thinkingLevel safely per Gemini model family and omits it for auto on custom -latest aliases', async () => {
+    const calls: SdkCalls = {};
+    await geminiLlm.generate(
+      { systemPrompt: 's', userPrompt: 'u', model: 'gemini-4-argon', config: { geminiApiKey: 'g', geminiThinkingLevel: 'xhigh' } },
+      { sdk: fakeSdk(['ok'], calls) }
+    );
+    expect(calls.opts).toMatchObject({ thinkingConfig: { thinkingLevel: 'HIGH' } });
+
+    await geminiLlm.generate(
+      { systemPrompt: 's', userPrompt: 'u', model: 'gemini-4-hydrogen', config: { geminiApiKey: 'g', geminiThinkingLevel: 'minimal' } },
+      { sdk: fakeSdk(['ok'], calls) }
+    );
+    expect(calls.opts).toMatchObject({ thinkingConfig: { thinkingLevel: 'LOW' } });
+
+    await geminiLlm.generate(
+      { systemPrompt: 's', userPrompt: 'u', model: 'gemini-flash-latest', config: { geminiApiKey: 'g', geminiThinkingLevel: 'auto' } },
+      { sdk: fakeSdk(['ok'], calls) }
+    );
+    expect((calls.opts as { thinkingConfig?: unknown }).thinkingConfig).toBeUndefined();
+  });
+
+  it('uses LOW thinking in test() for Gemini 4 and omits it on custom -latest aliases', async () => {
+    const calls: SdkCalls = {};
+    await geminiLlm.test({ config: { geminiApiKey: 'g' }, model: 'gemini-4-hydrogen' }, { sdk: fakeSdk(['OK'], calls) });
+    expect(calls.httpOptions).toEqual({ apiVersion: 'v1beta' });
+    expect(calls.opts).toMatchObject({ model: 'gemini-4-hydrogen', thinkingConfig: { thinkingLevel: 'LOW' } });
+
+    await geminiLlm.test({ config: { geminiApiKey: 'g' }, model: 'gemini-flash-latest' }, { sdk: fakeSdk(['OK'], calls) });
+    expect((calls.opts as { thinkingConfig?: unknown }).thinkingConfig).toBeUndefined();
   });
 
   it('requires an API key', async () => {
@@ -372,12 +535,12 @@ describe('Gemini LLM', () => {
 });
 
 describe('Claude LLM', () => {
-  it('streams /v1/messages and returns trimmed text', async () => {
+  it('streams /v1/messages with 128K output cap on Claude 5.x and returns trimmed text', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () =>
       fakeStream(claudeEvents([{ type: 'text', text: '  # Notes\n\nBody  ' }]))
     );
     const result = await claudeLlm.generate(
-      { systemPrompt: 's', userPrompt: 'u', model: 'claude-sonnet-5-5', config: { claudeApiKey: 'sk-ant-x' } },
+      { systemPrompt: 's', userPrompt: 'u', model: 'claude-fable-5-2', config: { claudeApiKey: 'sk-ant-x', claudeEffort: 'medium' } },
       { fetchImpl }
     );
     expect(result).toBe('# Notes\n\nBody');
@@ -387,25 +550,39 @@ describe('Claude LLM', () => {
     const body = bodyOf(fetchImpl);
     expect(body.system).toBe('s');
     expect(body.stream).toBe(true);
-    expect(body.max_tokens).toBeGreaterThan(8192);
+    expect(body.max_tokens).toBe(128000);
+    expect(body.output_config).toEqual({ effort: 'medium' });
     expect(body.temperature).toBeUndefined();
   });
 
-  it('omits temperature for Claude 5.x and includes it for legacy Claude 3.x', async () => {
+  it('omits temperature for Claude 4.x/5.x and includes it with 8K limit for legacy Claude 3.x', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => fakeStream(claudeEvents([{ type: 'text', text: 'ok' }])));
     await claudeLlm.generate(
-      { systemPrompt: 's', userPrompt: 'u', model: 'claude-3-5-sonnet-20241022', config: { claudeApiKey: 'sk-ant-x' } },
+      { systemPrompt: 's', userPrompt: 'u', model: 'claude-3-5-sonnet-20241022', config: { claudeApiKey: 'sk-ant-x', claudeEffort: 'high' } },
       { fetchImpl }
     );
     const bodyLegacy = bodyOf(fetchImpl, 0);
     expect(bodyLegacy.temperature).toBe(0.3);
+    expect(bodyLegacy.max_tokens).toBe(8192);
+    expect(bodyLegacy.output_config).toBeUndefined();
+
+    await claudeLlm.generate(
+      { systemPrompt: 's', userPrompt: 'u', model: 'claude-haiku-4-5', config: { claudeApiKey: 'sk-ant-x', claudeEffort: 'high' } },
+      { fetchImpl }
+    );
+    const bodyHaiku45 = bodyOf(fetchImpl, 1);
+    expect(bodyHaiku45.temperature).toBeUndefined();
+    expect(bodyHaiku45.max_tokens).toBe(64000);
+    expect(bodyHaiku45.output_config).toBeUndefined();
 
     await claudeLlm.generate(
       { systemPrompt: 's', userPrompt: 'u', model: 'claude-opus-5-5', config: { claudeApiKey: 'sk-ant-x' } },
       { fetchImpl }
     );
-    const body5 = bodyOf(fetchImpl, 1);
+    const body5 = bodyOf(fetchImpl, 2);
     expect(body5.temperature).toBeUndefined();
+    expect(body5.max_tokens).toBe(128000);
+    expect(body5.output_config).toBeUndefined();
   });
 
   const generateWith = (fetchImpl: typeof fetch) =>
@@ -545,5 +722,59 @@ describe('config migration', () => {
   it('remaps retired Gemini IDs saved under the new key', () => {
     const { set } = migrateLegacyModels({ llmModels: { gemini: 'gemini-3.5-flash' } }, deprecated);
     expect(set.llmModels?.gemini).toBe('gemini-3.8-flash');
+  });
+
+  it('migrates retired models across all providers while preserving working older models', () => {
+    const maps = deprecatedModelMaps();
+    const firstRun = migrateProviderModels(
+      {
+        llmModels: {
+          claude: 'claude-sonnet-4-5',
+          gemini: 'gemini-3.8-flash', // working older model -> kept
+          groq: 'llama-3.3-70b-versatile', // one-time free-tier shutdown migration
+        },
+        sttModels: {
+          assemblyai: 'universal-3-pro',
+          sarvam: 'saaras:v3', // working older model -> kept
+        },
+        llmFallback: { provider: 'claude', model: 'claude-sonnet-4-5' },
+        modelMigrationVersion: 0,
+      },
+      maps,
+    );
+    expect(firstRun.set.llmModels).toEqual({
+      claude: 'claude-sonnet-5-5',
+      gemini: 'gemini-3.8-flash',
+      groq: 'openai/gpt-oss-120b',
+    });
+    expect(firstRun.set.sttModels).toEqual({
+      assemblyai: 'assemblyai-stt-3-7',
+      sarvam: 'saaras:v3',
+    });
+    expect(firstRun.set.llmFallback).toEqual({ provider: 'claude', model: 'claude-sonnet-5-5' });
+    expect(firstRun.set.modelMigrationVersion).toBe(2);
+
+    // v1 -> v2 migrates saved Latest-tab aliases once while preserving later Custom choices.
+    const fromV1 = migrateProviderModels(
+      {
+        llmModels: { gemini: 'gemini-flash-latest' },
+        llmFallback: { provider: 'gemini', model: 'gemini-pro-latest' },
+        modelMigrationVersion: 1,
+      },
+      maps,
+    );
+    expect(fromV1.set.llmModels).toEqual({ gemini: 'gemini-4-hydrogen' });
+    expect(fromV1.set.llmFallback).toEqual({ provider: 'gemini', model: 'gemini-4-carbon' });
+    expect(fromV1.set.modelMigrationVersion).toBe(2);
+
+    // Once at v2, Enterprise Llama 3.3 or custom -latest selections are kept.
+    const secondRun = migrateProviderModels(
+      {
+        llmModels: { groq: 'llama-3.3-70b-versatile', gemini: 'gemini-flash-latest' },
+        modelMigrationVersion: 2,
+      },
+      maps,
+    );
+    expect(secondRun.set).toEqual({});
   });
 });

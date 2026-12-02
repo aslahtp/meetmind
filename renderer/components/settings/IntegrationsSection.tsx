@@ -25,6 +25,11 @@ export default function IntegrationsSection({ form, onChange }: IntegrationsSect
   const [testingNotion, setTestingNotion] = useState(false);
   const [notionResult, setNotionResult] = useState<NotionOutcome | null>(null);
 
+  const handleNotionChange: FormChange = (key, val) => {
+    setNotionResult(null);
+    onChange(key, val);
+  };
+
   const handleTestNotion = async () => {
     setTestingNotion(true);
     setNotionResult(null);
@@ -53,7 +58,7 @@ export default function IntegrationsSection({ form, onChange }: IntegrationsSect
             id="notion-key"
             label="Integration secret / API key"
             value={form.notionApiKey || ''}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange('notionApiKey', e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleNotionChange('notionApiKey', e.target.value)}
             placeholder="secret_..."
           />
           <KeyGuide provider="notion" title="How to connect Notion" />
@@ -64,7 +69,7 @@ export default function IntegrationsSection({ form, onChange }: IntegrationsSect
           label="Parent page or database ID"
           hint={'Paste the 32-character ID or full Notion URL. Connect the MeetMind integration from the page or database "..." menu first.'}
           value={form.notionDatabaseId || ''}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange('notionDatabaseId', e.target.value.trim())}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleNotionChange('notionDatabaseId', e.target.value.trim())}
           placeholder="Page ID, database ID, or full Notion URL"
         />
 

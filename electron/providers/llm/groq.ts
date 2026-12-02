@@ -4,6 +4,24 @@ import { readEvents } from '../shared/sse';
 
 const GROQ_BASE = 'https://api.groq.com/openai/v1';
 
+function groqReasoningParams(model: string, rawEffort: unknown): Record<string, unknown> {
+  const effort = typeof rawEffort === 'string' ? rawEffort.trim().toLowerCase() : '';
+  if (model.startsWith('openai/gpt-oss-')) {
+    const out: Record<string, unknown> = { reasoning_format: 'parsed' };
+    if (effort === 'none' || effort === 'low') out.reasoning_effort = 'low';
+    else if (effort === 'medium' || effort === 'high') out.reasoning_effort = effort;
+    return out;
+  }
+  if (model.startsWith('qwen/qwen3')) {
+    const out: Record<string, unknown> = { reasoning_format: 'parsed' };
+    if (effort === 'none' || effort === 'low' || effort === 'medium' || effort === 'high') {
+      out.reasoning_effort = effort;
+    }
+    return out;
+  }
+  return {};
+}
+
 function headers(apiKey: string) {
   return { Authorization: `Bearer ${apiKey.trim()}`, 'Content-Type': 'application/json' };
 }
@@ -68,6 +86,7 @@ async function generate({ systemPrompt, userPrompt, model, config, json, onText 
       { role: 'user', content: userPrompt },
     ],
     temperature: 0.3,
+    ...groqReasoningParams(model, config.groqReasoningEffort),
   };
   // JSON mode requires the word "JSON" in the messages; buildUserPrompt guarantees it.
   if (json) body.response_format = { type: 'json_object' };
@@ -106,7 +125,8 @@ async function test({ config, model }: ProviderTestArgs, deps: ProviderDeps = {}
         body: JSON.stringify({
           model,
           messages: [{ role: 'user', content: 'Reply with "OK" only.' }],
-          max_tokens: 8,
+          max_completion_tokens: 64,
+          ...groqReasoningParams(model, model.startsWith('qwen/qwen3') ? 'none' : 'low'),
         }),
       },
       { label: 'Groq', fetchImpl: deps.fetchImpl || globalThis.fetch }
@@ -119,7 +139,7 @@ async function test({ config, model }: ProviderTestArgs, deps: ProviderDeps = {}
 const provider: LLMProvider = {
   id: 'groq',
   name: 'Groq',
-  badge: 'Llama & GPT-OSS',
+  badge: 'GPT-OSS & Qwen',
   icon: 'groq',
   pricing: 'Free tier with rate limits, then pay-per-token',
   description:
@@ -135,19 +155,45 @@ const provider: LLMProvider = {
       required: true,
     },
   ],
+  options: [
+    {
+      configKey: 'groqReasoningEffort',
+      label: 'Reasoning effort',
+      type: 'select',
+      defaultValue: 'auto',
+      hint: 'Applies to reasoning models (GPT-OSS supports Low–High; Qwen 3.8 also supports Off).',
+      choices: [
+        { value: 'auto', label: 'Auto (model default)' },
+        { value: 'none', label: 'Off (Qwen 3.8; Low on GPT-OSS)' },
+        { value: 'low', label: 'Low (fastest)' },
+        { value: 'medium', label: 'Medium (balanced)' },
+        { value: 'high', label: 'High (deep reasoning)' },
+      ],
+    },
+  ],
   guide: [
     { text: 'Go to the Groq Console', url: 'https://console.groq.com/keys' },
     { text: 'Sign up / log in and click "Create API Key"' },
     { text: 'Paste the key into the Groq API key field' },
   ],
   models: [
-    { id: 'llama-3.3-70b-versatile', name: 'Llama 3.3 70B Versatile', badge: 'Default', description: 'Strong general-purpose model with a 128K context window.' },
-    { id: 'openai/gpt-oss-120b', name: 'GPT-OSS 120B', badge: 'Pro', description: 'Largest open model on Groq; best for long or complex meetings.' },
-    { id: 'openai/gpt-oss-20b', name: 'GPT-OSS 20B', badge: 'Fast', description: 'Quick and capable for typical meetings.' },
-    { id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B Instant', badge: 'Lite', description: 'Lowest latency and cost; best for short meetings.' },
+    { id: 'openai/gpt-oss-120b', name: 'GPT-OSS 120B', badge: 'Default', description: 'Flagship open-weight reasoning model on Groq (131K context). Best quality for detailed meeting notes.' },
+    { id: 'openai/gpt-oss-20b', name: 'GPT-OSS 20B', badge: 'Fast', description: 'High-speed reasoning model (~1,000 t/s, 131K context). Easier on free-tier rate limits.' },
+    { id: 'qwen/qwen3.8-27b', name: 'Qwen 3.8 27B', badge: 'Preview', description: 'Multilingual model with tunable reasoning and JSON mode (131K context, preview status).' },
   ],
-  defaultModel: 'llama-3.3-70b-versatile',
+  olderModels: [
+    { id: 'llama-3.3-70b-versatile', name: 'Llama 3.3 70B Versatile', badge: 'Enterprise', description: 'Strong 70B Llama model (128K context). Groq retired free/developer access on Aug 16, 2026 (Enterprise-only).' },
+    { id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B Instant', badge: 'Enterprise Lite', description: 'Ultra-fast 8B Llama model (128K context). Groq retired free/developer access on Aug 16, 2026 (Enterprise-only).' },
+  ],
+  defaultModel: 'openai/gpt-oss-120b',
   allowCustomModel: true,
+  _deprecatedModels: {
+    'qwen/qwen3.6-27b': 'qwen/qwen3.8-27b',
+    'qwen/qwen3-32b': 'openai/gpt-oss-120b',
+    'groq/compound': 'openai/gpt-oss-120b',
+    'groq/compound-mini': 'openai/gpt-oss-20b',
+    'meta-llama/llama-4-scout-17b-16e-instruct': 'openai/gpt-oss-20b',
+  },
   generate,
   test,
 };

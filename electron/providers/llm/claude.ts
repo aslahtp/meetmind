@@ -4,17 +4,34 @@ import { readEvents } from '../shared/sse';
 
 const CLAUDE_BASE = 'https://api.anthropic.com/v1';
 const ANTHROPIC_VERSION = '2023-06-01';
-// Claude 5.x models always think, and thinking shares this budget with the notes:
-// 8K truncated an hour-long meeting on every model. Streaming keeps a large cap
-// clear of fetch's 5-minute response-header timeout.
-const MAX_OUTPUT_TOKENS = 64000;
+const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 
-// Claude 5.x and later models have deprecated the `temperature` parameter.
-// Only include it for models that still accept it (3.x and earlier).
+// Claude 5.x, Sonnet 4.6 and Opus 4.7/4.8 support 128K output tokens (shared with thinking);
+// 4.5 supports 64K; legacy 3.x caps at 8K.
+function maxOutputTokensForModel(model: string): number {
+  if (/^claude-(?:sonnet|opus|haiku|fable|mythos)-5-/.test(model)) return 128000;
+  if (/^claude-(?:sonnet-4-6|opus-4-[78])/.test(model)) return 128000;
+  if (/^claude-(?:3-|instant-)/.test(model)) return 8192;
+  return 64000;
+}
+
+// Claude 4.x and 5.x models deprecate/reject `temperature`. Only send it for 3.x and earlier.
 function supportsTemperature(model: string) {
   const match = /^claude-(?:instant-|sonnet-|opus-|haiku-|fable-|)(\d+)/.exec(model);
-  if (!match) return false; // unknown model — omit to be safe
+  if (!match) return false; // unknown model (or mythos) — omit to be safe
   return parseInt(match[1], 10) <= 3;
+}
+
+function supportsEffort(model: string): boolean {
+  return /^claude-(?:sonnet|opus|haiku|fable|mythos)-5-/.test(model)
+    || /^claude-(?:sonnet-4-6|opus-4-[78])/.test(model);
+}
+
+function resolveEffort(model: string, rawEffort: unknown): string | undefined {
+  if (!supportsEffort(model)) return undefined;
+  const effort = typeof rawEffort === 'string' ? rawEffort.trim().toLowerCase() : '';
+  if (!effort || effort === 'auto' || !VALID_EFFORTS.has(effort)) return undefined;
+  return effort;
 }
 
 function headers(apiKey: string) {
@@ -119,12 +136,15 @@ async function generate({ systemPrompt, userPrompt, model, config, onText }: LLM
   const apiKey = config.claudeApiKey;
   if (!apiKey || !apiKey.trim()) throw new Error('Anthropic API key is required');
 
+  const maxTokens = maxOutputTokensForModel(model);
+  const effort = resolveEffort(model, config.claudeEffort);
   const body = {
     model,
-    max_tokens: MAX_OUTPUT_TOKENS,
+    max_tokens: maxTokens,
     system: systemPrompt,
     messages: [{ role: 'user', content: userPrompt }],
     ...(supportsTemperature(model) ? { temperature: 0.3 } : {}),
+    ...(effort ? { output_config: { effort } } : {}),
   };
 
   try {
@@ -137,8 +157,8 @@ async function generate({ systemPrompt, userPrompt, model, config, onText }: LLM
     // Throw rather than return partial notes, so the fallback provider gets a turn.
     if (stopReason === 'max_tokens') {
       throw new Error(
-        `Anthropic stopped at the ${MAX_OUTPUT_TOKENS}-token output limit before finishing the notes. ` +
-        'Try a lower-effort model such as Haiku, or configure a fallback provider.'
+        `Anthropic stopped at the ${maxTokens}-token output limit before finishing the notes. ` +
+        'Try a lower effort setting or Haiku, or configure a fallback provider.'
       );
     }
     if (stopReason === 'refusal') {
@@ -193,24 +213,53 @@ const provider: LLMProvider = {
       required: true,
     },
   ],
+  options: [
+    {
+      configKey: 'claudeEffort',
+      label: 'Reasoning effort',
+      type: 'select',
+      defaultValue: 'auto',
+      hint: 'Controls adaptive thinking depth on Claude 5.x, Sonnet 4.6, and Opus 4.7 (Auto lets the model decide).',
+      choices: [
+        { value: 'auto', label: 'Auto (model default)' },
+        { value: 'low', label: 'Low (fastest)' },
+        { value: 'medium', label: 'Medium (balanced)' },
+        { value: 'high', label: 'High (thorough)' },
+        { value: 'xhigh', label: 'XHigh (deepest reasoning)' },
+      ],
+    },
+  ],
   guide: [
     { text: 'Go to the Anthropic Console', url: 'https://console.anthropic.com/settings/keys' },
     { text: "Sign up / log in and click 'Generate Key'" },
     { text: 'Paste the key into the Anthropic API key field' },
   ],
   models: [
-    { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', badge: 'Default', description: 'Balanced performance for production — best all-round choice for meeting notes with a 1M context window.' },
-    { id: 'claude-fable-5-1', name: 'Claude Fable 5.1', badge: 'Flagship', description: "Anthropic's most capable model; best for demanding reasoning and complex or lengthy meetings." },
-    { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', badge: 'Pro', description: 'Expert-level model optimised for agentic coding and knowledge work; high quality at lower cost than Fable.' },
-    { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', badge: 'Fast', description: 'Fastest and most cost-efficient Claude model; best for short meetings or high-volume use.' },
+    { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', badge: 'Default', description: 'Best balance of speed, quality and cost for meeting notes (1M context, 128K output).' },
+    { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', badge: 'Flagship', description: "Anthropic's newest flagship reasoning model (30% faster than 5.1; 1M context)." },
+    { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', badge: 'Pro', description: 'Expert-level model for complex technical and knowledge-work discussions (1M context).' },
+    { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', badge: 'Fast', description: 'Fastest and most cost-efficient Claude 5 model (1M context, 128K output).' },
+  ],
+  olderModels: [
+    { id: 'claude-fable-5-1', name: 'Claude Fable 5.1', badge: '5.1 Legacy', description: 'Previous Fable 5 flagship model.' },
+    { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', badge: '4.x', description: 'Previous-generation Sonnet model (1M context, 128K output).' },
+    { id: 'claude-opus-4-7', name: 'Claude Opus 4.7', badge: '4.x', description: 'Previous-generation Opus model (1M context, 128K output).' },
+    { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', badge: '4.x Fast', description: 'Previous-generation Haiku model (200K context, 64K output).' },
   ],
   defaultModel: 'claude-sonnet-5-5',
   allowCustomModel: true,
   // Retired model IDs saved in older configs, mapped to their replacements.
   _deprecatedModels: {
     'claude-sonnet-4-5': 'claude-sonnet-5-5',
+    'claude-sonnet-4-5-20250929': 'claude-sonnet-5-5',
+    'claude-sonnet-4': 'claude-sonnet-4-6',
+    'claude-sonnet-4-20250514': 'claude-sonnet-4-6',
     'claude-opus-4-5': 'claude-opus-5-5',
+    'claude-opus-4-1': 'claude-opus-5-5',
+    'claude-opus-4': 'claude-opus-4-7',
+    'claude-opus-4-20250514': 'claude-opus-4-7',
     'claude-haiku-3-5': 'claude-haiku-5-5',
+    'claude-3-5-haiku-20241022': 'claude-haiku-5-5',
   },
   generate,
   test,

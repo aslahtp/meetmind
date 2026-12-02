@@ -84,8 +84,8 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
 
 - **System audio + microphone recording**: records both sides of any call on Windows, macOS and Linux, with FFmpeg bundled or installed from inside the app.
 - **Choice of speech-to-text**: AssemblyAI, Google Cloud Speech-to-Text (v1 and v2), Sarvam AI or Groq Whisper, with a model picker for each. All except Groq label speakers (diarization).
-- **English–Indic code-switching**: accurate transcripts of mixed-language meetings with Sarvam AI's `saaras:v3` model.
-- **Choice of note-generation model**: Google Gemini, Groq (Llama 3.3, GPT-OSS) or Anthropic Claude (Sonnet 5.5, Fable 5.1, Opus 5.5, Haiku 5.5), with a model picker and optional custom model ID (for Gemini, also Google's auto-updating Flash, Flash Lite and Pro "latest" models). Executive-style Markdown or structured JSON notes, a live preview of the notes as the model writes them, an editable system prompt, and an automatic fallback that can be any provider and model (for example Groq first, Gemini as backup).
+- **English–Indic code-switching**: accurate transcripts of mixed-language meetings with Sarvam AI's `saaras:v4` model (plus `saaras:v3` under older models).
+- **Choice of note-generation model**: Google Gemini (Gemini 4 Hydrogen/Argon/Neon/Carbon, plus 3.x Flash/Pro under older models), Groq (GPT-OSS 120B/20B, Qwen 3.8 27B, plus Enterprise Llama 3.x) or Anthropic Claude (Sonnet 5.5, Fable 5.2, Opus 5.5, Haiku 5.5, plus Fable 5.1 and 4.x models), with a collapsible older-models picker and optional custom model ID. Executive-style Markdown or structured JSON notes, a live preview of the notes as the model writes them, an editable system prompt, and an automatic fallback that can be any provider and model (for example Groq first, Gemini as backup).
 - **Easy to extend**: every speech-to-text and LLM engine is a small self-describing module, so adding a provider needs one file and one registry line (see [docs/ADDING_PROVIDERS.md](docs/ADDING_PROVIDERS.md)).
 - **Automatic meeting detection** (Windows and Linux; macOS coming later): when Google Meet, Zoom or Microsoft Teams starts using your microphone, a floating overlay offers to record, then shows the timer, a "Meeting ended?" prompt and processing status. No browser extension needed.
 - **Optional Google Meet and Zoom extension**: a floating overlay inside the Chrome tab with one-click recording and live processing status.
@@ -289,7 +289,7 @@ Recordings, transcripts and notes are stored locally on your computer. There is 
 
 ### Which languages are supported?
 
-Language support depends on the speech-to-text engine you choose. For meetings that mix English and Indic languages, use Sarvam AI's `saaras:v3` model, which handles code-switching within a sentence. Groq's Whisper models support many languages including Indic languages but are weaker on mixed-language speech.
+Language support depends on the speech-to-text engine you choose. For meetings that mix English and Indic languages, use Sarvam AI's `saaras:v4` model (`saaras:v3` is also available under older models), which handles code-switching within a sentence. Groq's Whisper models support many languages including Indic languages but are weaker on mixed-language speech.
 
 ### How is MeetMind different from Otter.ai or Fireflies.ai?
 
