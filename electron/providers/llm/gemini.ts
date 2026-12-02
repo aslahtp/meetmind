@@ -10,8 +10,8 @@ function loadSdk(deps: ProviderDeps): GeminiSdk {
   return (deps.sdk as GeminiSdk | undefined) || (require('@google/genai') as GeminiSdk);
 }
 
-// @google/genai 3.x defaults to `v1`, while `-latest` rolling aliases and preview/thinkingLevel
-// features live on `v1beta`.
+// @google/genai 3.x defaults to `v1`, while preview models, full thinkingLevel options,
+// and optional custom `-latest` model IDs are served on `v1beta`.
 const GEMINI_HTTP_OPTIONS = { apiVersion: 'v1beta' };
 
 type ThinkingChoice = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
@@ -180,7 +180,7 @@ const provider: LLMProvider = {
       label: 'Thinking level',
       type: 'select',
       defaultValue: 'auto',
-      hint: 'Auto uses balanced medium thinking on Gemini 4 Hydrogen/Neon and keeps rolling -latest aliases at Google defaults.',
+      hint: 'Auto uses balanced medium thinking on Gemini 4 Hydrogen/Neon and leaves custom or legacy models at Google defaults.',
       choices: [
         { value: 'auto', label: 'Auto (recommended for notes)' },
         { value: 'low', label: 'Low (fastest)' },
@@ -206,12 +206,6 @@ const provider: LLMProvider = {
     { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', badge: '3.x Flash', description: 'Reliable previous-generation Flash model.' },
     { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite', badge: 'Lite', description: 'Lightweight and ultra-fast. Lowest cost for short meetings.' },
     { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro Preview', badge: '3.x Pro', description: 'Previous-generation Pro preview model.' },
-  ],
-  // Google's auto-updating aliases: each always points at the newest release of its family (requires v1beta).
-  latestModels: [
-    { id: 'gemini-flash-latest', name: 'Gemini Flash Latest', badge: 'Flash', description: 'Always the newest Flash model (served via v1beta). Google swaps it on each release, so notes can change without a MeetMind update.' },
-    { id: 'gemini-flash-lite-latest', name: 'Gemini Flash Lite Latest', badge: 'Lite', description: 'Always the newest Flash Lite model (served via v1beta). Fastest and cheapest, for short meetings.' },
-    { id: 'gemini-pro-latest', name: 'Gemini Pro Latest', badge: 'Pro', description: 'Always the newest Pro model (served via v1beta). Most capable, for long or technical meetings.' },
   ],
   defaultModel: 'gemini-4-hydrogen',
   allowCustomModel: true,

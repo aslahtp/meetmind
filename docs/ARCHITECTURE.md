@@ -653,13 +653,12 @@ wrote. Without one, the session takes the LLM's title.
 
 - **Gemini** (`llm/gemini.ts`, Google's `@google/genai` SDK on `v1beta`, streamed with `generateContentStream`):
   `gemini-4-hydrogen` (default), `gemini-4-argon`, `gemini-4-neon`, `gemini-4-carbon`, plus older
-  models (`gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview`)
-  and Google's auto-updating `latestModels` (`gemini-flash-latest`, `gemini-flash-lite-latest`,
-  `gemini-pro-latest`), which Settings offers under Latest / Pinned (with collapsible Older models) /
-  Custom. Sends `responseMimeType: 'application/json'` in JSON mode and clamps `geminiThinkingLevel`
-  per model family (`Auto` uses balanced `MEDIUM` thinking on Hydrogen/Neon and leaves `-latest`
-  aliases untouched). Retired IDs (`gemini-1.5-*`, `2.0-*`, `2.5-*`, `3.5/3.6-flash`, etc.) remap
-  via `_deprecatedModels`.
+  models (`gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview`),
+  which Settings offers under Pinned (with collapsible Older models) / Custom. Sends
+  `responseMimeType: 'application/json'` in JSON mode and clamps `geminiThinkingLevel` per model
+  family (`Auto` uses balanced `MEDIUM` thinking on Hydrogen/Neon and leaves custom `-latest` or
+  legacy models untouched). Retired IDs (`gemini-1.5-*`, `2.0-*`, `2.5-*`, `3.5/3.6-flash`, etc.)
+  remap via `_deprecatedModels`.
 - **Groq** (`llm/groq.ts`, OpenAI-compatible `chat/completions`): `openai/gpt-oss-120b` (default),
   `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` (Preview), plus older Enterprise-only models
   (`llama-3.3-70b-versatile`, `llama-3.1-8b-instant`). Sends `response_format: {type: "json_object"}`

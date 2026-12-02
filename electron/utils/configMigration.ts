@@ -48,18 +48,35 @@ function migrateLegacyModels(raw: LegacyModelSettings, deprecatedGeminiModels: R
   return { set, remove };
 }
 
-const CURRENT_MODEL_MIGRATION_VERSION = 1;
+const CURRENT_MODEL_MIGRATION_VERSION = 2;
 
 /**
- * One-time remappings for models that were retired for Free/Developer tiers
- * (e.g. Groq Llama 3.x on Aug 16, 2026) while still kept selectable for Enterprise users.
+ * Ordered one-time remappings applied once as saved configs cross each version threshold:
+ * v1: Groq Free/Developer-tier Llama 3.x shutdowns (Aug 16, 2026) -> GPT-OSS defaults.
+ * v2: Retired Gemini `Latest` tab aliases (`*-latest`) -> Gemini 4 / 3.5 Flash Lite defaults.
+ * Users can still explicitly re-select Enterprise Llama 3.x or type `-latest` under Custom afterward.
  */
-const ONE_TIME_LLM_MIGRATIONS: Record<string, Record<string, string>> = {
-  groq: {
-    'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
-    'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+const ONE_TIME_LLM_MIGRATIONS: Array<{ version: number; map: Record<string, Record<string, string>> }> = [
+  {
+    version: 1,
+    map: {
+      groq: {
+        'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
+        'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+      },
+    },
   },
-};
+  {
+    version: 2,
+    map: {
+      gemini: {
+        'gemini-flash-latest': 'gemini-4-hydrogen',
+        'gemini-flash-lite-latest': 'gemini-3.5-flash-lite',
+        'gemini-pro-latest': 'gemini-4-carbon',
+      },
+    },
+  },
+];
 
 interface ProviderModelSettings {
   llmModels?: Record<string, string>;
@@ -120,14 +137,15 @@ function migrateProviderModels(
 
   const version = typeof raw.modelMigrationVersion === 'number' ? raw.modelMigrationVersion : 0;
   if (version < CURRENT_MODEL_MIGRATION_VERSION) {
-    const oneTimeLlm = remapSavedMap(nextLlm || llmSaved, ONE_TIME_LLM_MIGRATIONS);
-    if (oneTimeLlm) nextLlm = oneTimeLlm;
+    for (const step of ONE_TIME_LLM_MIGRATIONS) {
+      if (version >= step.version) continue;
+      const stepLlm = remapSavedMap(nextLlm || llmSaved, step.map);
+      if (stepLlm) nextLlm = stepLlm;
 
-    const fbNow = nextFallback || fb;
-    if (fbNow?.provider && fbNow.model) {
-      const fbOneTime = ONE_TIME_LLM_MIGRATIONS[fbNow.provider];
-      if (fbOneTime?.[fbNow.model]) {
-        nextFallback = { provider: fbNow.provider, model: fbOneTime[fbNow.model] };
+      const fbNow = nextFallback || fb;
+      if (fbNow?.provider && fbNow.model) {
+        const mapped = step.map[fbNow.provider]?.[fbNow.model];
+        if (mapped) nextFallback = { provider: fbNow.provider, model: mapped };
       }
     }
     set.modelMigrationVersion = CURRENT_MODEL_MIGRATION_VERSION;

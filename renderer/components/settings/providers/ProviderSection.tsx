@@ -104,9 +104,8 @@ interface FallbackPickerProps {
 function FallbackPicker({ providers, form, onChange }: FallbackPickerProps) {
   const fb = form.llmFallback || {};
   const fbProvider = findProvider(providers, 'llm', fb.provider);
-  const fbLatest = fbProvider?.latestModels ?? [];
   const fbOlder = fbProvider?.olderModels ?? [];
-  const hasGroups = fbLatest.length > 0 || fbOlder.length > 0;
+  const hasGroups = fbOlder.length > 0;
 
   const setFallbackProvider = (id: string) => {
     const p = findProvider(providers, 'llm', id);
@@ -151,13 +150,6 @@ function FallbackPicker({ providers, form, onChange }: FallbackPickerProps) {
                       <option key={m.id} value={m.id}>{m.name} — {m.badge}</option>
                     ))}
                   </optgroup>
-                  {fbLatest.length > 0 && (
-                    <optgroup label="Latest (auto-updating)">
-                      {fbLatest.map((m) => (
-                        <option key={m.id} value={m.id}>{m.name}</option>
-                      ))}
-                    </optgroup>
-                  )}
                   {fbOlder.length > 0 && (
                     <optgroup label="Older">
                       {fbOlder.map((m) => (

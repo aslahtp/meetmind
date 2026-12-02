@@ -83,7 +83,7 @@ function createRegistry<P extends AnyProvider = AnyProvider>(kind: ProviderKind,
     const model = typeof saved === 'string' ? saved.trim() : '';
     if (!model) return provider.defaultModel;
     if (provider.allowCustomModel) return model;
-    const known = [...provider.models, ...(provider.olderModels || []), ...(provider.latestModels || [])];
+    const known = [...provider.models, ...(provider.olderModels || [])];
     return known.some((m) => m.id === model) ? model : provider.defaultModel;
   }
 

@@ -5,17 +5,15 @@ import { RadioCardGroup } from '../SettingsParts';
 import type { ModelOption, ProviderDescriptor } from '@shared';
 
 /** Which of the model pickers is showing. */
-export type ModelMode = 'latest' | 'pinned' | 'custom';
+export type ModelMode = 'pinned' | 'custom';
 
 const MODE_HINTS: Record<ModelMode, string> = {
   pinned: 'A fixed model version. Notes stay consistent until you pick another one.',
-  latest: 'Always the newest model in the family. Google can swap the model behind it, with two weeks\' notice for breaking changes, so notes may change without a MeetMind update.',
   custom: 'Any model ID the provider accepts, for a model that isn\'t listed.',
 };
 
 /** Which picker a saved model ID belongs to. */
 export function modelMode(provider: ProviderDescriptor, value: string | undefined): ModelMode {
-  if (provider.latestModels?.some((m) => m.id === value)) return 'latest';
   if (!value || provider.models.some((m) => m.id === value) || provider.olderModels?.some((m) => m.id === value)) {
     return 'pinned';
   }
@@ -91,9 +89,7 @@ function OlderModelsSection({ label, models, value, onChange }: OlderModelsSecti
  * list when `olderModels` is present) and, when the provider allows it, a free-text
  * field for any other model ID.
  *
- * With `toggle` (or `latestModels`, auto-updating aliases such as `gemini-flash-latest`)
- * it shows a Latest / Pinned / Custom toggle instead, one picker at a time; Latest only
- * appears when the provider has `latestModels`.
+ * With `toggle`, it shows a Pinned / Custom toggle instead, one picker at a time.
  */
 interface ModelSelectProps {
   idPrefix: string;
@@ -105,10 +101,8 @@ interface ModelSelectProps {
 }
 
 export default function ModelSelect({ idPrefix, label, provider, value, onChange, toggle = false }: ModelSelectProps) {
-  const latestModels = provider.latestModels ?? [];
   const olderModels = provider.olderModels ?? [];
-  const hasLatest = latestModels.length > 0;
-  const useToggle = hasLatest || (toggle && provider.allowCustomModel);
+  const useToggle = toggle && Boolean(provider.allowCustomModel);
   const [mode, setMode] = useState<ModelMode>(() => modelMode(provider, value));
   const savedMode = modelMode(provider, value);
 
@@ -143,15 +137,13 @@ export default function ModelSelect({ idPrefix, label, provider, value, onChange
   }
 
   const modes: { value: ModelMode; label: string }[] = [
-    ...(hasLatest ? [{ value: 'latest' as const, label: 'Latest' }] : []),
     { value: 'pinned', label: 'Pinned' },
-    ...(provider.allowCustomModel ? [{ value: 'custom' as const, label: 'Custom' }] : []),
+    { value: 'custom', label: 'Custom' },
   ];
 
   const switchMode = (next: ModelMode) => {
     setMode(next);
     if (next === 'pinned' && savedMode !== 'pinned') onChange(provider.defaultModel);
-    if (next === 'latest' && savedMode !== 'latest') onChange(latestModels[0].id);
   };
 
   return (
@@ -173,7 +165,6 @@ export default function ModelSelect({ idPrefix, label, provider, value, onChange
           <OlderModelsSection label={label} models={olderModels} value={value} onChange={onChange} />
         </div>
       )}
-      {mode === 'latest' && <ModelCards label={label} models={latestModels} value={value} onChange={onChange} />}
       {mode === 'custom' && customField}
     </div>
   );

@@ -11,7 +11,6 @@ const gemini: ProviderDescriptor = {
   defaultModel: 'gemini-4-hydrogen',
   models: [{ id: 'gemini-4-hydrogen', name: 'gemini-4-hydrogen' }],
   olderModels: [{ id: 'gemini-3.8-flash', name: 'gemini-3.8-flash' }, { id: 'gemini-3.7-flash', name: 'gemini-3.7-flash' }],
-  latestModels: [{ id: 'gemini-flash-latest', name: 'gemini-flash-latest' }, { id: 'gemini-pro-latest', name: 'gemini-pro-latest' }],
   allowCustomModel: true,
 };
 
@@ -19,7 +18,6 @@ describe('modelMode', () => {
   it('puts a saved model under the picker it came from (including olderModels as pinned)', () => {
     expect(modelMode(gemini, 'gemini-4-hydrogen')).toBe('pinned');
     expect(modelMode(gemini, 'gemini-3.7-flash')).toBe('pinned');
-    expect(modelMode(gemini, 'gemini-pro-latest')).toBe('latest');
     expect(modelMode(gemini, 'gemini-exp-1234')).toBe('custom');
   });
 
@@ -47,6 +45,9 @@ describe('ModelSelect rendering', () => {
     );
     expect(currentHtml).toContain('Show older models (2)');
     expect(currentHtml).not.toContain('<details open=""');
+    expect(currentHtml).toContain('Pinned');
+    expect(currentHtml).toContain('Custom');
+    expect(currentHtml).not.toContain('>Latest<');
 
     const olderHtml = renderToStaticMarkup(
       React.createElement(ModelSelect, {

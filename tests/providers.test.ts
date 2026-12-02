@@ -92,21 +92,12 @@ describe('provider registry contract', () => {
         }
       });
 
-      it('keeps latest-model aliases unique and separate from the pinned models', () => {
-        for (const p of registry.list()) {
-          const latest = (p.latestModels || []).map((m) => m.id);
-          expect(new Set(latest).size).toBe(latest.length);
-          for (const id of latest) expect(p.models.some((m) => m.id === id)).toBe(false);
-        }
-      });
-
-      it('keeps older models unique and separate from current and latest models', () => {
+      it('keeps older models unique and separate from current models', () => {
         for (const p of registry.list()) {
           const older = (p.olderModels || []).map((m) => m.id);
           expect(new Set(older).size).toBe(older.length);
           for (const id of older) {
             expect(p.models.some((m) => m.id === id)).toBe(false);
-            expect((p.latestModels || []).some((m) => m.id === id)).toBe(false);
           }
         }
       });
@@ -166,20 +157,8 @@ describe('provider registry contract', () => {
     ]));
   });
 
-  it('offers Gemini\'s auto-updating latest aliases', () => {
-    expect(llmRegistry.get('gemini').latestModels!.map((m) => m.id)).toEqual([
-      'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-pro-latest',
-    ]);
-  });
-
-  it('accepts a latest alias even when custom IDs are not allowed', () => {
-    const reg = createRegistry('llm', ['generate', 'test']);
-    const p = reg.register({
-      id: 'x', name: 'X', credentials: [], models: [{ id: 'm1', name: 'm1' }], latestModels: [{ id: 'x-latest', name: 'x-latest' }],
-      defaultModel: 'm1', generate() {}, test() {},
-    });
-    expect(reg.resolveModel(p, 'x-latest')).toBe('x-latest');
-    expect(reg.resolveModel(p, 'other')).toBe('m1');
+  it('does not expose rolling -latest aliases on Gemini', () => {
+    expect(llmRegistry.get('gemini').latestModels).toBeUndefined();
   });
 });
 
@@ -493,7 +472,7 @@ describe('Gemini LLM', () => {
     });
   });
 
-  it('clamps thinkingLevel safely per Gemini model family and omits it for auto on -latest', async () => {
+  it('clamps thinkingLevel safely per Gemini model family and omits it for auto on custom -latest aliases', async () => {
     const calls: SdkCalls = {};
     await geminiLlm.generate(
       { systemPrompt: 's', userPrompt: 'u', model: 'gemini-4-argon', config: { geminiApiKey: 'g', geminiThinkingLevel: 'xhigh' } },
@@ -514,7 +493,7 @@ describe('Gemini LLM', () => {
     expect((calls.opts as { thinkingConfig?: unknown }).thinkingConfig).toBeUndefined();
   });
 
-  it('uses LOW thinking in test() for Gemini 4 and omits it on -latest', async () => {
+  it('uses LOW thinking in test() for Gemini 4 and omits it on custom -latest aliases', async () => {
     const calls: SdkCalls = {};
     await geminiLlm.test({ config: { geminiApiKey: 'g' }, model: 'gemini-4-hydrogen' }, { sdk: fakeSdk(['OK'], calls) });
     expect(calls.httpOptions).toEqual({ apiVersion: 'v1beta' });
@@ -773,13 +752,26 @@ describe('config migration', () => {
       sarvam: 'saaras:v3',
     });
     expect(firstRun.set.llmFallback).toEqual({ provider: 'claude', model: 'claude-sonnet-5-5' });
-    expect(firstRun.set.modelMigrationVersion).toBe(1);
+    expect(firstRun.set.modelMigrationVersion).toBe(2);
 
-    // Once migrated, an Enterprise user picking Llama 3.3 again keeps it.
+    // v1 -> v2 migrates saved Latest-tab aliases once while preserving later Custom choices.
+    const fromV1 = migrateProviderModels(
+      {
+        llmModels: { gemini: 'gemini-flash-latest' },
+        llmFallback: { provider: 'gemini', model: 'gemini-pro-latest' },
+        modelMigrationVersion: 1,
+      },
+      maps,
+    );
+    expect(fromV1.set.llmModels).toEqual({ gemini: 'gemini-4-hydrogen' });
+    expect(fromV1.set.llmFallback).toEqual({ provider: 'gemini', model: 'gemini-4-carbon' });
+    expect(fromV1.set.modelMigrationVersion).toBe(2);
+
+    // Once at v2, Enterprise Llama 3.3 or custom -latest selections are kept.
     const secondRun = migrateProviderModels(
       {
-        llmModels: { groq: 'llama-3.3-70b-versatile' },
-        modelMigrationVersion: 1,
+        llmModels: { groq: 'llama-3.3-70b-versatile', gemini: 'gemini-flash-latest' },
+        modelMigrationVersion: 2,
       },
       maps,
     );

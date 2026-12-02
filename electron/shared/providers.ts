@@ -64,8 +64,6 @@ export interface ProviderDescriptor {
   models: ModelOption[];
   /** Previous-generation models still supported by the provider, tucked behind a collapsible toggle. */
   olderModels?: ModelOption[];
-  /** Auto-updating aliases (e.g. Gemini's `*-latest`). */
-  latestModels?: ModelOption[];
   defaultModel: string;
   allowCustomModel?: boolean;
   /** STT only. */
