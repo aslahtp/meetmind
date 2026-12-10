@@ -41,7 +41,8 @@
           <span class="eyebrow">Short answer</span>
           <p>To get Zoom meeting notes without Zoom's paid AI features or a bot, run MeetMind on the computer you join
             from. It records the call's audio and your microphone locally, then a speech-to-text engine of your choice
-            writes the transcript and Gemini, Groq or Claude writes the minutes. The app is free and open source.</p>
+            writes the transcript and the AI model you choose (Gemini, Claude, OpenAI, a local Ollama model and more)
+            writes the minutes. The app is free and open source.</p>
         </div>
 
         <h2 id="start">Starting a recording</h2>
@@ -87,7 +88,7 @@
               </tr>
               <tr>
                 <th scope="row">AI model</th>
-                <td class="us" data-label="MeetMind">Your choice of Gemini, Groq or Claude, with an editable prompt</td>
+                <td class="us" data-label="MeetMind">Your choice of 17 providers, including local models, with an editable prompt</td>
                 <td data-label="Built-in">Zoom's</td>
               </tr>
             </tbody>
@@ -99,7 +100,8 @@
           <li>An executive summary and agenda of what was discussed.</li>
           <li>Numbered key decisions.</li>
           <li>An action items table with owners and deadlines.</li>
-          <li>The full transcript with speaker labels (AssemblyAI, Google Cloud Speech-to-Text or Sarvam AI).</li>
+          <li>The full transcript with speaker labels (with most engines, such as Google Cloud Speech-to-Text,
+            AssemblyAI, Deepgram or Sarvam AI).</li>
         </ul>
         <p>Pick Markdown minutes or structured JSON, and edit the system prompt to change the format. For calls that mix
           English with Indic languages, Sarvam AI's <code>saaras:v4</code> model handles the code-switching.</p>

@@ -41,8 +41,8 @@
           <span class="eyebrow">Short answer</span>
           <p>MeetMind, a free and open-source desktop app, extracts action items, decisions and a summary from meeting
             transcripts and recordings. Use <strong>Paste transcript</strong> for text you already have (only a notes key
-            is needed: Gemini, Groq or Claude), or <strong>Import audio</strong> for a recording, which is transcribed
-            first. The notes and transcript are saved on your computer.</p>
+            is needed, or none with a local Ollama or LM Studio model), or <strong>Import audio</strong> for a
+            recording, which is transcribed first. The notes and transcript are saved on your computer.</p>
         </div>
 
         <h2 id="paste">From a transcript</h2>
@@ -55,9 +55,9 @@
 
         <h2>From an audio or video file</h2>
         <p>Choose <strong>Import audio</strong> and pick a WAV, MP3, M4A, AAC, FLAC, OGG, Opus, WebM, MP4, MKV or MOV
-          file. MeetMind converts it with the bundled FFmpeg, transcribes it with AssemblyAI, Google Cloud
-          Speech-to-Text, Sarvam AI or Groq Whisper, and then writes the notes. Every engine except Groq labels the
-          speakers.</p>
+          file. MeetMind converts it with the bundled FFmpeg, transcribes it with one of 12 speech-to-text engines
+          (Google Cloud Speech-to-Text, AssemblyAI, Deepgram, OpenAI, Sarvam AI, Groq Whisper and more), and then writes
+          the notes. Every engine except Groq Whisper can label the speakers (OpenAI through its diarize model).</p>
 
         <h2>What the notes contain</h2>
         <ul>
@@ -70,9 +70,11 @@
           items. You can also edit the system prompt to change the format, language or level of detail.</p>
 
         <h2>Choose the model</h2>
-        <p>Pick Gemini, Groq (GPT-OSS, Qwen) or Claude, and a specific model for each. Set a fallback provider and
-          model, and MeetMind retries with it if the first one fails, for example when a very long transcript is too big
-          for Groq's free tier.</p>
+        <p>Pick one of 17 providers and a specific model for it: Gemini, Claude, OpenAI, Grok or Mistral; open-weight
+          labs such as DeepSeek, Qwen, Kimi, GLM and MiniMax; Groq, OpenRouter, Together AI or Fireworks AI; or a local
+          Ollama or LM Studio model or any OpenAI-compatible server. Most providers, including OpenRouter and local
+          servers, can load their list of available models. Set a fallback provider and model, and MeetMind retries with
+          it if the first one fails, for example when a very long transcript is too big for Groq's free tier.</p>
 
         <h2>Is there a command-line tool?</h2>
         <p>No. MeetMind is a desktop app for Windows, macOS and Linux, not a CLI. It is open source, though, and each AI
@@ -87,14 +89,16 @@
                   <use href="#i-plus" />
                 </svg></span></summary>
             <p>No. A pasted transcript only needs a notes key. The free tiers of Gemini and Groq are enough for most
-              meetings.</p>
+              meetings, and a local Ollama or LM Studio model needs no key at all.</p>
           </details>
           <details>
             <summary>Does it run the AI on my computer?<span class="pm" aria-hidden="true"><svg class="icon">
                   <use href="#i-plus" />
                 </svg></span></summary>
-            <p>No. Transcription and notes use the cloud provider you choose, with your own key. What stays local is your
-              data: recordings, transcripts and notes are stored on your computer, and there is no MeetMind server.</p>
+            <p>It can for the notes: with Ollama or LM Studio, the notes model runs on your computer, so a pasted
+              transcript never leaves it. Transcribing a recording always uses the cloud speech-to-text engine you
+              choose, with your own key. Recordings, transcripts and notes are stored on your computer, and there is no
+              MeetMind server.</p>
           </details>
           <details>
             <summary>Can I export the notes?<span class="pm" aria-hidden="true"><svg class="icon">

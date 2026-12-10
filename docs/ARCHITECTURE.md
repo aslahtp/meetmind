@@ -566,7 +566,8 @@ exports its metadata (`id`, `name`, `group`, `credentials[]`, curated `models[]`
     it, throws on `finish_reason: length` / content filter so the fallback runs, drops
     `reasoning_content` and strips `<think>…</think>` from the preview and the result
     (`think.ts`), turns 401/403/404/413/429 and context-length errors into readable messages,
-    and offers `listModels()` from `GET /models`.
+    and offers `listModels()` from `GET /models` (used by OpenAI, xAI, Mistral, DeepSeek, Qwen,
+    Kimi, OpenRouter, Together, Fireworks, LM Studio and Custom).
   - `chunked-stt.ts` (`transcribeInChunks()`): splits a long WAV into overlapping windows,
     retries 429s, offsets and merges the segments (Groq, OpenAI, Voxtral, Azure).
   - `poll.ts` (`pollUntil()`): polls a job API with a timeout (Speechmatics, Gladia, Rev.ai).

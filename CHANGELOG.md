@@ -12,7 +12,7 @@ Chronological log of notable changes to the project. Newest first. This is a hum
 
 - **Note generation**: 14 new providers: OpenAI, xAI Grok, Mistral AI, DeepSeek, Qwen (Alibaba Cloud), Kimi (Moonshot AI), GLM (Z.ai), MiniMax, OpenRouter, Together AI, Fireworks AI, Ollama, LM Studio and any custom OpenAI-compatible endpoint (vLLM, LiteLLM and others), each usable as the primary or the fallback.
 - **Speech-to-text**: 8 new engines: Deepgram (Nova-3, multilingual), OpenAI (GPT Transcribe, plus a speaker-labelled model), ElevenLabs Scribe, Speechmatics, Gladia, Rev.ai, Mistral Voxtral and Azure AI Speech, all but OpenAI's default model with speaker labels.
-- **Settings**: A **Load available models** button lists the models an OpenRouter, Together, Fireworks, OpenAI, Ollama, LM Studio or custom server offers, to fill in the model ID.
+- **Settings**: A **Load available models** button lists the models a provider offers (OpenAI, xAI, Mistral, DeepSeek, Qwen, Kimi, OpenRouter, Together, Fireworks, Ollama, LM Studio and custom servers), to fill in the model ID.
 - **Settings**: Region choices for Deepgram, Speechmatics, Rev.ai, Azure, Qwen, Kimi, GLM and MiniMax, reasoning-effort or thinking options where the model supports them, and a context-size option for Ollama so long transcripts aren't cut off.
 
 ### Changed

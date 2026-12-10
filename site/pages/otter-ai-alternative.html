@@ -41,9 +41,10 @@
           <span class="eyebrow">Short answer</span>
           <p>Yes, there is a free alternative. MeetMind is a GPL-3.0 desktop app for Windows, macOS and Linux. Instead
             of sending a bot into the call, it records the call's audio and your microphone on your computer,
-            transcribes them with AssemblyAI, Google Cloud Speech-to-Text, Sarvam AI or Groq, and writes the notes with
-            Google Gemini, Groq or Anthropic Claude using your own API keys. The app costs nothing; the free tiers of
-            Gemini and Groq cover moderate use.</p>
+            transcribes them with one of 12 speech-to-text engines (Google Cloud Speech-to-Text, AssemblyAI, Deepgram,
+            Sarvam AI, Groq and more), and writes the notes with Google Gemini, Anthropic Claude, OpenAI, Groq or another
+            of 17 AI providers, including local Ollama and LM Studio models, using your own API keys. The app costs
+            nothing; the free tiers of Gemini and Groq cover moderate use.</p>
         </div>
 
         <h2 id="compare">MeetMind compared with hosted note takers</h2>
@@ -77,12 +78,12 @@
               </tr>
               <tr>
                 <th scope="row">Speech-to-text</th>
-                <td class="us" data-label="MeetMind">Your choice: AssemblyAI, Google, Sarvam AI or Groq Whisper</td>
+                <td class="us" data-label="MeetMind">Your choice of 12 engines: Google, AssemblyAI, Deepgram, OpenAI, Sarvam AI, Groq Whisper and more</td>
                 <td data-label="Hosted">The vendor's engine</td>
               </tr>
               <tr>
                 <th scope="row">Notes model</th>
-                <td class="us" data-label="MeetMind">Your choice of Gemini, Groq or Claude model, with a fallback and an editable prompt</td>
+                <td class="us" data-label="MeetMind">Your choice of 17 providers and their models, including local Ollama and LM Studio models, with a fallback and an editable prompt</td>
                 <td data-label="Hosted">Chosen by the vendor</td>
               </tr>
               <tr>
@@ -112,7 +113,7 @@
             keys, and one free Groq key is enough for both transcription and notes.</li>
           <li><strong>Data on someone else's servers.</strong> MeetMind keeps recordings, transcripts and notes on
             your computer. Audio goes only to the speech-to-text provider you pick, and the transcript only to the
-            notes model you pick.</li>
+            notes model you pick, which can run on your own computer with Ollama or LM Studio.</li>
           <li><strong>Language mix.</strong> Meetings that switch between English and Hindi, Tamil, Malayalam or
             other Indic languages mid-sentence are transcribed accurately with Sarvam AI's <code>saaras:v4</code>
             model.</li>
@@ -126,7 +127,7 @@
             starts using your microphone (Windows and Linux), or use the optional Chrome extension's button in Meet
             and Zoom tabs.</li>
           <li><strong>Transcribe.</strong> When you stop, the recording goes to your speech-to-text engine, which
-            returns a transcript with speaker labels.</li>
+            returns a transcript, with speaker labels from most engines.</li>
           <li><strong>Summarize.</strong> Your notes model writes an executive summary, agenda, key decisions and an
             action items table with owners and deadlines. You watch the notes appear as they are written.</li>
           <li><strong>Share.</strong> Search every meeting, export a PDF, copy Markdown or sync the page to Notion.</li>
@@ -158,7 +159,7 @@
                 </svg></span></summary>
             <p>Yes. The app is free and open source under the GPL-3.0 license, with no paid tier. You pay only the AI
               providers you connect, and the Gemini and Groq free tiers and AssemblyAI's signup credit cover moderate
-              use at no cost.</p>
+              use at no cost. Notes from a local Ollama or LM Studio model have no API cost.</p>
           </details>
           <details>
             <summary>Does MeetMind join my Zoom, Google Meet or Teams call?<span class="pm" aria-hidden="true"><svg
@@ -174,7 +175,8 @@
                 </svg></span></summary>
             <p>There is no MeetMind account or server. Recordings, transcripts and notes stay on your computer; audio is
               sent only to the speech-to-text provider you choose and the transcript only to the notes model you choose,
-              under your own API keys and those providers' terms.</p>
+              under your own API keys and those providers' terms. With Ollama or LM Studio, the notes model runs on your
+              own computer.</p>
           </details>
           <details>
             <summary>Does it work on Mac and Linux?<span class="pm" aria-hidden="true"><svg class="icon">
