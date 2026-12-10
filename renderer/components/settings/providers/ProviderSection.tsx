@@ -295,7 +295,7 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
       >
         <div className="space-y-16">
           <ProviderFields kind={kind} providerId={provider.id} fields={provider.credentials} form={form} onChange={handleFieldChange} />
-          <KeyGuide steps={provider.guide} />
+          <KeyGuide steps={provider.guide} title={needsApiKey(provider) ? undefined : 'How to set it up'} />
         </div>
       </SettingsGroup>
 

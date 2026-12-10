@@ -35,12 +35,12 @@ export function selectedProvider(
   return findProvider(providers, kind, id) || providers?.[kind]?.[0] || null;
 }
 
-/** True when every required credential of the provider has a value in `values`. */
+/** True when every required credential of the provider has a value in `values` (or a default, e.g. a local server URL). */
 export function isProviderConfigured(provider: ProviderDescriptor | null | undefined, values: Values): boolean {
   if (!provider) return false;
   return provider.credentials
     .filter((f) => f.required)
-    .every((f) => String(valueOf(values, f.configKey) ?? '').trim());
+    .every((f) => String(valueOf(values, f.configKey) || f.defaultValue || '').trim());
 }
 
 /** Every config key stored by providers (credentials + options), across both kinds. */

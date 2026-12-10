@@ -17,7 +17,7 @@ import geminiLlm from '../electron/providers/llm/gemini';
 import { readEvents } from '../electron/providers/shared/sse';
 import { generateNotes } from '../electron/services/notes';
 import { migrateLegacyModels, migrateProviderModels } from '../electron/utils/configMigration';
-import { PROVIDER_GROUPS } from '../renderer/lib/providers';
+import { PROVIDER_GROUPS, isProviderConfigured, needsApiKey } from '../renderer/lib/providers';
 
 type FetchMock = Mock<typeof fetch>;
 
@@ -122,6 +122,17 @@ describe('provider registry contract', () => {
       });
     });
   }
+
+  it('counts a local server URL default as configured, and keyless providers as needing no key', () => {
+    const { llm } = describeProviders();
+    const ollama = llm.find((p) => p.id === 'ollama')!;
+    const custom = llm.find((p) => p.id === 'custom')!;
+    expect(isProviderConfigured(ollama, {})).toBe(true);
+    expect(needsApiKey(ollama)).toBe(false);
+    expect(isProviderConfigured(custom, {})).toBe(false);
+    expect(isProviderConfigured(custom, { customLlmBaseUrl: 'http://localhost:8000/v1' })).toBe(true);
+    expect(needsApiKey(llm.find((p) => p.id === 'openai'))).toBe(true);
+  });
 
   it('includes Groq for both STT and LLM', () => {
     expect(sttRegistry.has('groq')).toBe(true);
