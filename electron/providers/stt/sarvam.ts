@@ -303,6 +303,7 @@ const provider: STTProvider = {
   name: 'Sarvam AI',
   badge: 'Saaras v4',
   icon: 'sarvam',
+  group: 'indic-fast',
   pricing: 'Pay-as-you-go, INR-based billing (~₹0.50/min)',
   description:
     'Built specifically for Indian languages and Global English with seamless English-Indic code-switching. Requires Sarvam API key.',

@@ -152,6 +152,7 @@ const provider: STTProvider = {
   name: 'AssemblyAI',
   badge: 'STT 3.7',
   icon: 'assemblyai',
+  group: 'specialist',
   pricing: 'Free tier available (100 hrs), then $0.37/hr',
   description:
     'Production-ready transcription with built-in speaker diarization and code-switching across 32 languages.',

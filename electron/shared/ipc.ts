@@ -22,7 +22,7 @@ import type {
   CalendarUpdatePatch,
 } from './calendar';
 import type { OverlayMode, OverlayState } from './overlay';
-import type { ProviderDescriptors, ProviderTestInput } from './providers';
+import type { ListedModel, ProviderDescriptors, ProviderListModelsInput, ProviderTestInput } from './providers';
 import type {
   Notes,
   ProcessingProgressStage,
@@ -142,6 +142,11 @@ export interface ProviderTestResult {
   latencyMs?: number;
 }
 
+/** `providers:list-models`: the models the provider's server reports. */
+export interface ProviderModelsResult {
+  models: ListedModel[];
+}
+
 export interface StorageCleanupCounts {
   count: number;
   bytes: number;
@@ -242,6 +247,7 @@ export interface IpcInvokeMap {
   // Providers and prompts
   'providers:list': Handler<[], ProviderDescriptors>;
   'providers:test': Handler<[options: ProviderTestInput], Outcome<ProviderTestResult>>;
+  'providers:list-models': Handler<[options: ProviderListModelsInput], Outcome<ProviderModelsResult>>;
   'gemini:default-system-prompt': Handler<[], string>;
   'gemini:default-md-system-prompt': Handler<[], string>;
 
@@ -469,6 +475,7 @@ export interface Meetmind {
   providers: {
     list: Invoke<'providers:list'>;
     test: Invoke<'providers:test'>;
+    listModels: Invoke<'providers:list-models'>;
   };
   gemini: {
     getDefaultSystemPrompt: Invoke<'gemini:default-system-prompt'>;

@@ -141,6 +141,7 @@ const provider: LLMProvider = {
   name: 'Groq',
   badge: 'GPT-OSS & Qwen',
   icon: 'groq',
+  group: 'aggregator',
   pricing: 'Free tier with rate limits, then pay-per-token',
   description:
     'Extremely fast open-model inference. Free-tier token-per-minute limits can reject very long transcripts; pair with a fallback provider for long meetings.',

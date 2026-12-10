@@ -83,3 +83,42 @@ export function getSetupState(providers: Providers, cfg: ProviderSelection | nul
 export function providerName(providers: Providers, kind: ProviderKind, id: string): string {
   return findProvider(providers, kind, id)?.name || id;
 }
+
+/** Settings headings for the provider `group` ids, in display order. */
+export const PROVIDER_GROUPS: Record<ProviderKind, Array<{ id: string; label: string }>> = {
+  stt: [
+    { id: 'cloud', label: 'Cloud platforms' },
+    { id: 'specialist', label: 'Speech specialists' },
+    { id: 'indic-fast', label: 'Indic languages & fast Whisper' },
+  ],
+  llm: [
+    { id: 'frontier', label: 'Frontier labs' },
+    { id: 'open-weight', label: 'Open-weight labs' },
+    { id: 'aggregator', label: 'Fast inference & model hubs' },
+    { id: 'local', label: 'Local & custom' },
+  ],
+};
+
+export interface ProviderGroup {
+  id: string;
+  label: string;
+  providers: ProviderDescriptor[];
+}
+
+/**
+ * Providers split under their Settings headings, in heading order and registry order within
+ * each. Providers with no or an unknown `group` go into a trailing "Other" group.
+ */
+export function groupProviders(providers: ProviderDescriptor[], kind: ProviderKind): ProviderGroup[] {
+  const groups: ProviderGroup[] = PROVIDER_GROUPS[kind].map((g) => ({ ...g, providers: [] }));
+  const other: ProviderGroup = { id: 'other', label: 'Other', providers: [] };
+  for (const p of providers) {
+    (groups.find((g) => g.id === p.group) || other).providers.push(p);
+  }
+  return [...groups, other].filter((g) => g.providers.length > 0);
+}
+
+/** True when the provider takes an API key (local servers such as Ollama don't). */
+export function needsApiKey(provider: ProviderDescriptor | null | undefined): boolean {
+  return !!provider?.credentials.some((f) => f.type === 'password' && f.required);
+}

@@ -200,6 +200,7 @@ const provider: LLMProvider = {
   name: 'Anthropic Claude',
   badge: 'Claude 5',
   icon: 'claude',
+  group: 'frontier',
   pricing: 'Pay-per-token, no free tier',
   description:
     "Anthropic's Claude models excel at long-context reasoning and nuanced summarisation. Claude Sonnet 5.5 offers the best balance of quality and speed for meeting notes.",

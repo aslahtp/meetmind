@@ -41,6 +41,75 @@ export interface ProviderConfigFields {
   googleLanguage: string;
   googleCloudStorageBucket: string;
   googleCloudStorageKeyPath: string;
+  // OpenAI (LLM + STT)
+  openaiApiKey: string;
+  openaiReasoningEffort: string;
+  openaiSttLanguage: string;
+  openaiSttPrompt: string;
+  // xAI
+  xaiApiKey: string;
+  xaiReasoningEffort: string;
+  // Mistral (LLM + Voxtral STT)
+  mistralApiKey: string;
+  mistralReasoningEffort: string;
+  voxtralLanguage: string;
+  voxtralContext: string;
+  // DeepSeek
+  deepseekApiKey: string;
+  deepseekReasoningEffort: string;
+  // Qwen (Alibaba Model Studio)
+  qwenApiKey: string;
+  qwenRegion: string;
+  qwenThinking: string;
+  // Kimi (Moonshot)
+  moonshotApiKey: string;
+  moonshotRegion: string;
+  moonshotReasoningEffort: string;
+  // GLM (Z.ai)
+  zaiApiKey: string;
+  zaiRegion: string;
+  zaiThinking: string;
+  // MiniMax
+  minimaxApiKey: string;
+  minimaxRegion: string;
+  // OpenRouter, Together AI, Fireworks
+  openrouterApiKey: string;
+  togetherApiKey: string;
+  fireworksApiKey: string;
+  // Local and custom servers
+  ollamaBaseUrl: string;
+  ollamaContextSize: string;
+  lmstudioBaseUrl: string;
+  customLlmBaseUrl: string;
+  customLlmApiKey: string;
+  // Deepgram
+  deepgramApiKey: string;
+  deepgramLanguage: string;
+  deepgramKeyterms: string;
+  deepgramRegion: string;
+  // ElevenLabs
+  elevenlabsApiKey: string;
+  elevenlabsLanguage: string;
+  elevenlabsKeyterms: string;
+  // Speechmatics
+  speechmaticsApiKey: string;
+  speechmaticsLanguage: string;
+  speechmaticsVocab: string;
+  speechmaticsRegion: string;
+  // Gladia
+  gladiaApiKey: string;
+  gladiaLanguages: string;
+  gladiaVocab: string;
+  // Rev.ai
+  revaiApiKey: string;
+  revaiLanguage: string;
+  revaiVocab: string;
+  revaiRegion: string;
+  // Azure AI Speech
+  azureSpeechKey: string;
+  azureSpeechRegion: string;
+  azureSpeechLocales: string;
+  azureSpeechPhrases: string;
 }
 
 export interface Config extends ProviderConfigFields {

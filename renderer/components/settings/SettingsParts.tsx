@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { Check, ChevronRight, ExternalLink as ExternalLinkIcon, Loader2, PlugZap, RotateCw } from 'lucide-react';
 import { StatusDot } from '../ui/index';
 import { KEY_GUIDES } from './data';
@@ -221,11 +221,21 @@ interface RadioCardGroupProps<T extends { id: string }> {
   onChange: (id: T['id']) => void;
   renderOption: (option: T, selected: boolean) => React.ReactNode;
   className?: string;
+  /**
+   * Show the options under headings. `options` must list them in the same order; arrow keys
+   * still move through every option as one radio group.
+   */
+  groups?: Array<{ id: string; label: string; options: T[] }>;
+  /** Class of each group's option grid (with `groups`). */
+  groupClassName?: string;
 }
 
-export function RadioCardGroup<T extends { id: string }>({ label, options, value, onChange, renderOption, className = '' }: RadioCardGroupProps<T>) {
+export function RadioCardGroup<T extends { id: string }>({
+  label, options, value, onChange, renderOption, className = '', groups, groupClassName = '',
+}: RadioCardGroupProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const selectedIdx = Math.max(0, options.findIndex((o) => o.id === value));
+  const groupId = useId();
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
     const keys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'];
@@ -237,36 +247,52 @@ export function RadioCardGroup<T extends { id: string }>({ label, options, value
     onChange(options[next].id);
   };
 
+  const renderCard = (opt: T) => {
+    const idx = options.indexOf(opt);
+    const selected = opt.id === value;
+    return (
+      <button
+        key={opt.id}
+        ref={(el) => { refs.current[idx] = el; }}
+        type="button"
+        role="radio"
+        aria-checked={selected}
+        tabIndex={idx === selectedIdx ? 0 : -1}
+        onClick={() => onChange(opt.id)}
+        onKeyDown={(e) => onKeyDown(e, idx)}
+        className={`w-full text-left flex items-start gap-16 rounded-card bg-paper transition-colors duration-150 ${
+          selected ? 'border-2 border-ink p-[23px]' : 'border border-ink p-24 hover:bg-ink/[0.04]'
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`mt-4 inline-flex items-center justify-center w-24 h-24 flex-shrink-0 rounded-full border border-ink ${
+            selected ? 'bg-ink text-paper' : 'bg-paper'
+          }`}
+        >
+          {selected && <Check size={14} strokeWidth={2.5} />}
+        </span>
+        <span className="flex-1 min-w-0">{renderOption(opt, selected)}</span>
+      </button>
+    );
+  };
+
+  if (groups) {
+    return (
+      <div role="radiogroup" aria-label={label} className={className}>
+        {groups.map((g) => (
+          <div key={g.id} role="group" aria-labelledby={`${groupId}-${g.id}`}>
+            <p id={`${groupId}-${g.id}`} className="eyebrow mb-16">{g.label}</p>
+            <div className={groupClassName}>{g.options.map(renderCard)}</div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div role="radiogroup" aria-label={label} className={className}>
-      {options.map((opt, idx) => {
-        const selected = opt.id === value;
-        return (
-          <button
-            key={opt.id}
-            ref={(el) => { refs.current[idx] = el; }}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            tabIndex={idx === selectedIdx ? 0 : -1}
-            onClick={() => onChange(opt.id)}
-            onKeyDown={(e) => onKeyDown(e, idx)}
-            className={`w-full text-left flex items-start gap-16 rounded-card bg-paper transition-colors duration-150 ${
-              selected ? 'border-2 border-ink p-[23px]' : 'border border-ink p-24 hover:bg-ink/[0.04]'
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`mt-4 inline-flex items-center justify-center w-24 h-24 flex-shrink-0 rounded-full border border-ink ${
-                selected ? 'bg-ink text-paper' : 'bg-paper'
-              }`}
-            >
-              {selected && <Check size={14} strokeWidth={2.5} />}
-            </span>
-            <span className="flex-1 min-w-0">{renderOption(opt, selected)}</span>
-          </button>
-        );
-      })}
+      {options.map(renderCard)}
     </div>
   );
 }

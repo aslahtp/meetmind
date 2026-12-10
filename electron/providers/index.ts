@@ -10,16 +10,49 @@ import google from './stt/google';
 import sarvam from './stt/sarvam';
 import assemblyai from './stt/assemblyai';
 import groqStt from './stt/groq';
+import azureStt from './stt/azure';
+import openaiStt from './stt/openai';
+import voxtral from './stt/voxtral';
+import deepgram from './stt/deepgram';
+import elevenlabs from './stt/elevenlabs';
+import speechmatics from './stt/speechmatics';
+import gladia from './stt/gladia';
+import revai from './stt/revai';
 import gemini from './llm/gemini';
 import groqLlm from './llm/groq';
 import claude from './llm/claude';
+import openai from './llm/openai';
+import xai from './llm/xai';
+import mistral from './llm/mistral';
+import deepseek from './llm/deepseek';
+import qwen from './llm/qwen';
+import kimi from './llm/kimi';
+import glm from './llm/glm';
+import minimax from './llm/minimax';
+import openrouter from './llm/openrouter';
+import together from './llm/together';
+import fireworks from './llm/fireworks';
+import ollama from './llm/ollama';
+import lmstudio from './llm/lmstudio';
+import customLlm from './llm/custom';
 
 const sttRegistry: Registry<STTProvider> = createRegistry<STTProvider>('stt', ['transcribe', 'test']);
 const llmRegistry: Registry<LLMProvider> = createRegistry<LLMProvider>('llm', ['generate', 'test']);
 
-[google, sarvam, assemblyai, groqStt].forEach((p) => sttRegistry.register(p));
+// The first one is the default for a new install (Google Cloud).
+[
+  google, azureStt, openaiStt, voxtral,
+  assemblyai, deepgram, elevenlabs, speechmatics, gladia, revai,
+  sarvam, groqStt,
+].forEach((p) => sttRegistry.register(p));
 
-[gemini, groqLlm, claude].forEach((p) => llmRegistry.register(p));
+// The first one is the default for a new install (Gemini, free tier).
+[
+  gemini, claude, openai, xai, mistral,
+  deepseek, qwen, kimi, glm, minimax,
+  groqLlm, openrouter, together, fireworks,
+  ollama, lmstudio, customLlm,
+].forEach((p) => llmRegistry.register(p));
 
 const registries: Record<ProviderKind, Registry<STTProvider | LLMProvider>> = { stt: sttRegistry, llm: llmRegistry };
 
