@@ -609,6 +609,7 @@ const provider: STTProvider = {
   name: 'Google Cloud STT',
   badge: 'Chirp 3',
   icon: 'google-cloud',
+  group: 'cloud',
   pricing: 'Free tier available (60 mins/mo), then ~$0.016/min',
   description:
     'High accuracy with speaker diarization and automatic multilingual recognition. Best overall for multilingual meetings.',

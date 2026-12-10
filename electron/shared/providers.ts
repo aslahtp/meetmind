@@ -68,7 +68,31 @@ export interface ProviderDescriptor {
   allowCustomModel?: boolean;
   /** STT only. */
   capabilities?: ProviderCapabilities;
+  /** Heading the provider is listed under in Settings (see renderer/lib/providers.ts `PROVIDER_GROUPS`). */
+  group?: string;
+  /** No curated models: the user always types a model ID (`models` is empty, `defaultModel` is ''). */
+  customModelOnly?: boolean;
+  /** The provider implements `listModels()`, so Settings can offer the server's own model list. */
+  canListModels?: boolean;
   [key: string]: unknown;
+}
+
+/** One model reported by a provider's own model list (`providers:list-models`). */
+export interface ListedModel {
+  id: string;
+  name?: string;
+  description?: string;
+}
+
+/** `providers:list-models` input. `values` are the (possibly unsaved) form values. */
+export interface ProviderListModelsInput {
+  kind: ProviderKind;
+  id: string;
+  values?: Record<string, string>;
+}
+
+export interface ListModelsArgs {
+  config: Partial<Config>;
 }
 
 /** `providers:list` */
@@ -96,11 +120,11 @@ export interface ProviderDeps {
   fetchImpl?: typeof fetch;
   /** Replaces the provider's SDK module; each provider casts it to the shape it uses. */
   sdk?: unknown;
-  /** Groq STT only: replaces the real sleep between retries. */
+  /** Replaces the real sleep between retries and polls. */
   sleepImpl?: (ms: number) => Promise<void>;
-  /** Groq STT only: skips reading the WAV header. */
+  /** Skips reading the WAV header (chunked STT providers). */
   durationSeconds?: number;
-  /** Groq STT only: replaces cutting a chunk out of the WAV. */
+  /** Replaces cutting a chunk out of the WAV (chunked STT providers). */
   extractChunk?: (wavPath: string, startSec: number, endSec: number) => Uint8Array<ArrayBuffer>;
 }
 
@@ -113,15 +137,15 @@ export interface STTTranscribeArgs {
 }
 
 export interface STTProvider extends ProviderDescriptor {
-  /** Exposed for unit tests; not sent to the renderer. */
-  _internals?: {
-    parseGroqSegments: (response: unknown, offsetSeconds?: number) => TranscriptSegment[];
-  };
+  /** Pure helpers exposed for unit tests; not sent to the renderer. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each provider exposes differently-typed helpers; tests call them directly
+  _internals?: Record<string, (...args: any[]) => any>;
   _requestOptions?: (args: { wavPath: string; model: string; prompt?: unknown; keyterms?: unknown; language?: unknown }) => Record<string, unknown>;
   /** Retired model IDs mapped to their replacements (not sent to the renderer). */
   _deprecatedModels?: Record<string, string>;
   transcribe: (args: STTTranscribeArgs, deps?: ProviderDeps) => Promise<TranscriptSegment[]>;
   test: (args: ProviderTestArgs, deps?: ProviderDeps) => Promise<void>;
+  listModels?: (args: ListModelsArgs, deps?: ProviderDeps) => Promise<ListedModel[]>;
 }
 
 export interface LLMGenerateArgs {
@@ -138,6 +162,8 @@ export interface LLMGenerateArgs {
 export interface LLMProvider extends ProviderDescriptor {
   generate: (args: LLMGenerateArgs, deps?: ProviderDeps) => Promise<string>;
   test: (args: ProviderTestArgs, deps?: ProviderDeps) => Promise<void>;
+  /** The server's own model list; set `canListModels: true` alongside it. */
+  listModels?: (args: ListModelsArgs, deps?: ProviderDeps) => Promise<ListedModel[]>;
   /** Retired model IDs mapped to their replacements (not sent to the renderer). */
   _deprecatedModels?: Record<string, string>;
 }

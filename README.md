@@ -8,7 +8,7 @@
 </h1>
 
 <p><strong>Open-source AI meeting notes app for Windows, macOS and Linux.</strong><br>
-Record Google Meet, Zoom or any call, transcribe it, summarize it with Gemini, Groq or Claude, and sync the minutes to Notion — no meeting bot joins your call.</p>
+Record Google Meet, Zoom or any call, transcribe it, summarize it with Gemini, Claude, OpenAI, DeepSeek, a local model or 12 other providers, and sync the minutes to Notion — no meeting bot joins your call.</p>
 
 <p>
   <a href="https://github.com/aslahtp/meetmind/releases/latest"><strong>Download for Windows, macOS or Linux</strong></a> ·
@@ -35,6 +35,10 @@ Record Google Meet, Zoom or any call, transcribe it, summarize it with Gemini, G
 [![Sarvam AI](https://img.shields.io/badge/Sarvam_AI-10b981?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNTMgMjUwIj48ZyBmaWxsPSIjZmZmIj48cGF0aCBkPSJtMjUyIDEwOS0xLTMtMTQtMTctMS0yLTEyLTEwLTEtMWgtMXYtMWwtMS0xNS0xLTItNy0yMi0xLTMtMS0xaC0xbC0zLTEtMTAtMy0xMS0yaC0yMGwtMTEtMTEtMi0xLTIyLTE0aC0ybC0zIDEtMjAgMTFoLTFsLTEgMS0xMyAxMS0xNS0xaC0zbC0yMyAzLTMgMS0xIDF2MWwtMiAyLTggMjEtMSAyLTMgMTctMTQgMTFMMiA5OWwtMSAyLTEgMXYxbDEgMyA3IDIyIDEgMnYxbDggMTMtNCAxNnYybC0xIDIzIDEgM3YxbDEgMSAyIDIgMTkgMTJoMWwxIDEgMTYgNSA3IDE1IDEgMiAxNSAxOCAyIDJ2MWg1bDEwLTEgMTEtMiAxLTFoMmwxNi02IDE1IDdoMmwyMiA1aDRsMS0xIDE3LTE3IDEtMSAxLTIgNS04di0xbDMtNXYtMWgybDE0LTQgMS0xaDFsMjAtMTEgMS0xIDItMXYtMmwxLTF2LTFsMS0yM3YtMmwtMi04LTEtN3YtMWwtMS0xaDF2LTFoMWw3LTExIDEtMSAxLTIgOC0yMXYtMmwxLTF6bS0zOC0yOHYybC0zIDE2djFsLTEgMy0yIDYtMTgtMTMtMS0xaC0xbC0yLTF2LTFsMS0zLTEtMjEgNyAyaDFsMyAxIDE0IDZ6bS0yNSA1NC01IDUgNCA5IDUgMTl2MWwtMSAxLTE5IDRoLTJsLTggMS0yIDctMSAyLTggMTctMSAyLTEtMS0xOC05LTEtMS03LTUtNiA0LTIgMS0xNyA4LTIgMXYtMWgtMWwtNy0xOHYtMmwtMi04aC02bC0zLTFoLTFsLTktMi05LTNoLTFsLTEtMXYtMmw2LTE4IDEtMSAxLTMgMi01LTQtNC0xLTEtMS0xLTYtOC01LTgtMS0yIDItMSAxNS05IDEtMSAyLTEgNi0zdi05bDItMTl2LTJoNGwxNyAyIDIgMSA4IDIgNC03aDF2LTFsMTQtMTMgMS0xIDIgMSAxMyAxNHYxbDEgMSA0IDYgNy0xIDEtMWgxcTExLTIgMjAtMWgxbDEgMnYyMWwtMSA3IDcgNCAyIDEgMTUgMTAgMSAxIDEgMS0xIDFxLTkgMTMtMTIgMTV6TTY3IDg4djRoLTJsLTIgMS0xIDEtMTYgMTAtMS02aC0xdi0zbC0yLTE2di0zbDMtMSAxNi02IDMtMSA0LTF6bTExNi01M2gybDIwIDR2MWw3IDE5djNsMSAydjZsLTEzLTUtMy0xLTExLTItMy05LTEtMy04LTE1em0tMTkgMSAxIDJoMWw4IDE1IDEgMyAyIDUtMjIgMmgtMmwtMSAxLTEtMi0xLTItMTQtMTUgNi0zaDFsMy0xdi0xbDE1LTR6bS01NS0xNiAxLTFoMWwxOC0xMGgxbDE4IDExIDEgMiA3IDYtMTMgNS0zIDEtMiAxLTggNC04LTUtMy0xaC0xbC0xNy03ek05NCAzNmwxLTJoM2wxNyA2djFoMmwxIDEgNCAyaC0xbC0xNSAxNXYxaC0xbC0xIDJoLTFsLTMtMS0xOS0zIDQtOXpNNDMgNTZsMS0yIDgtMTkgMjEtM2gxM2wtOCAxMy0yIDMtNCAxMGgtMWwtOSAyLTMgMS0xNyA2em0tMjYgNzF2LTFsLTEtMS02LTE5di0xbDEtMXE2LTkgMTMtMTVsMTAtOCAyIDE2IDEgNCAzIDEwdjFxMCAxIDAgMGwtNiA3LTEgMS0xIDItOSAxNXptMjQgNzAtMS0xaC0xbC0xOC0xMXYtMjJsMS0yIDItMTAgMTMgMTIgMSAxIDEgMSA4IDUgMSAxdjE0bDMgMTZ6bTE0LTU1LTYgMTktNS0zLTEtMS0xLTEtMTItMTEtMi0yIDEtMyA5LTE0IDEtMSAxLTIgMy00IDUgOCA3IDggMSAyIDEgMS0xIDN6bTYgNjEtMS0zLTMtMTZ2LTlsOCAyIDExIDNoNHYybDEgMnEzIDEwIDggMTlsLTYgMWgtNmwtMTMtMXptNDQgMzItMiAxaC0xbC0xMCAyLTEwIDFoLTFsLTEyLTE2LTEtMmgtMWwtNC05IDE4IDFoM2wxMC0yIDcgOSAxNCAxMnptMjItOS0zIDItMi0yLTEzLTEwLTItMi00LTYgMjAtOSAxLTEgMSAxaDFsMSAxIDE5IDEwLTMgNC0yIDEtMSAxem01Ni0xMC00IDctMSAyLTEgMS0xMyAxNGgtMXEtMTEgMC0yMC00aC0ybC05LTQgMTQtMTAgMS0yIDEtMSA3LTcgMTAgMmg0em0xMS0zM3Y0bC00IDE2LTEgM3YxaC0yMWwtMS0xLTgtMSA5LTE5IDEtMnYtMWgybDItMSAyMS00em0yLTM3LTItNCAxLTEgMi0xIDEzLTE3IDQgNCAxIDEgMSAzIDEgMSA3IDE0djFsMSAxdjFoLTFsLTEgMXYxbC0xMyAxMC0zIDItNiAzem0zMiA0NC0xOCAxMGgtMWwtMSAxLTggMiAzLTE1IDEtNHYtMTBsOS01IDMtMiAxMi05djFsMSA4djJ6bTE2LTc5LTggMjAtMSAxdjFsLTQgNy03LTEzdi0xbC0yLTItNy05IDQtOSAxLTN2LTFsMy0xNSA3IDYgMSAyIDEgMXoiLz48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Im0xMzUgMTM0LTkgNy04LTctNy05IDctOSA4LTcgOSA3IDcgOXoiIGNsaXAtcnVsZT0iZXZlbm9kZCIvPjwvZz48L3N2Zz4=)](https://dashboard.sarvam.ai/)
 [![Groq](https://img.shields.io/badge/Groq-f55036?style=flat-square)](https://groq.com/)
 [![Claude](https://img.shields.io/badge/Claude_API-D97757?style=flat-square&logo=anthropic&logoColor=white)](https://console.anthropic.com/)
+[![OpenAI](https://img.shields.io/badge/OpenAI-412991?style=flat-square&logo=openai&logoColor=white)](https://platform.openai.com/)
+[![Deepgram](https://img.shields.io/badge/Deepgram-13EF93?style=flat-square)](https://deepgram.com/)
+[![OpenRouter](https://img.shields.io/badge/OpenRouter-6566F1?style=flat-square)](https://openrouter.ai/)
+[![Ollama](https://img.shields.io/badge/Ollama-000000?style=flat-square&logo=ollama&logoColor=white)](https://ollama.com/)
 [![Google STT](https://img.shields.io/badge/Google_STT-4285f4?style=flat-square&logo=googlecloud&logoColor=white)](https://cloud.google.com/speech-to-text)
 [![Notion](https://img.shields.io/badge/Notion-000000?style=flat-square&logo=notion)](https://www.notion.so/)
 [![Chrome Extension](https://img.shields.io/badge/Chrome_Extension-MV3-4285F4?style=flat-square&logo=googlechrome)](https://developer.chrome.com/docs/extensions/)
@@ -43,7 +47,7 @@ Record Google Meet, Zoom or any call, transcribe it, summarize it with Gemini, G
 
 ## What is MeetMind?
 
-**MeetMind is a free, open-source (GPL-3.0) desktop app for Windows 10 and 11, macOS 14.2+ (beta) and Linux (beta) that turns online meetings into written meeting notes.** It records your computer's system audio and your microphone at the same time, sends the recording to the speech-to-text service you choose (**AssemblyAI**, **Google Cloud Speech-to-Text**, **Sarvam AI** or **Groq**), and uses **Google Gemini**, **Groq** or **Anthropic Claude** to write a speaker-labelled summary with decisions and action items. Notes are stored locally in SQLite and can be exported to PDF, copied as Markdown or pushed to a **Notion** page. On Windows and Linux, when Google Meet, Zoom or Teams starts using your microphone, a small overlay offers to start recording; an optional **Chrome extension** also adds a record button inside Meet and Zoom tabs.
+**MeetMind is a free, open-source (GPL-3.0) desktop app for Windows 10 and 11, macOS 14.2+ (beta) and Linux (beta) that turns online meetings into written meeting notes.** It records your computer's system audio and your microphone at the same time, sends the recording to the speech-to-text service you choose (12 engines, including **Deepgram**, **AssemblyAI**, **OpenAI**, **ElevenLabs**, **Google Cloud**, **Azure AI Speech**, **Sarvam AI** and **Groq**), and uses the language model you choose (17 providers, including **Google Gemini**, **Anthropic Claude**, **OpenAI**, **xAI Grok**, **DeepSeek**, **Qwen**, **OpenRouter** and local models through **Ollama** or **LM Studio**) to write a speaker-labelled summary with decisions and action items. Notes are stored locally in SQLite and can be exported to PDF, copied as Markdown or pushed to a **Notion** page. On Windows and Linux, when Google Meet, Zoom or Teams starts using your microphone, a small overlay offers to start recording; an optional **Chrome extension** also adds a record button inside Meet and Zoom tabs.
 
 Because MeetMind records audio on your own computer, nothing joins the meeting as a participant, and it works with any app that plays sound — Google Meet, Zoom, Microsoft Teams, Slack huddles, Discord, or a local recording file.
 
@@ -75,7 +79,7 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
 
 1. **Record.** Click the MeetMind button in Google Meet or Zoom, press **Record** in the app, or accept the reminder when a calendar meeting starts. MeetMind captures system audio (WASAPI loopback on Windows, Core Audio on macOS, PulseAudio or PipeWire on Linux) and your microphone together.
 2. **Transcribe.** When you stop, the audio goes to your chosen speech-to-text engine, which returns a transcript with speaker labels (diarization).
-3. **Summarize.** Gemini, Groq or Claude (your choice) turns the transcript into meeting minutes — an executive summary, agenda, key decisions and an action items table with owners, deadlines and priorities — as Markdown or structured JSON.
+3. **Summarize.** The language model you choose (Gemini, Claude, OpenAI, DeepSeek, a local Ollama model and more) turns the transcript into meeting minutes — an executive summary, agenda, key decisions and an action items table with owners, deadlines and priorities — as Markdown or structured JSON.
 4. **Share.** Read and search notes and transcripts in the app, export a PDF, copy Markdown, or sync a formatted page to Notion automatically.
 
 ---
@@ -83,9 +87,9 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
 ## 🚀 Features
 
 - **System audio + microphone recording**: records both sides of any call on Windows, macOS and Linux, with FFmpeg bundled or installed from inside the app.
-- **Choice of speech-to-text**: AssemblyAI, Google Cloud Speech-to-Text (v1 and v2), Sarvam AI or Groq Whisper, with a model picker for each. All except Groq label speakers (diarization).
-- **English–Indic code-switching**: accurate transcripts of mixed-language meetings with Sarvam AI's `saaras:v4` model (plus `saaras:v3` under older models).
-- **Choice of note-generation model**: Google Gemini (Gemini 4 Hydrogen/Argon/Neon/Carbon, plus 3.x Flash/Pro under older models), Groq (GPT-OSS 120B/20B, Qwen 3.8 27B, plus Enterprise Llama 3.x) or Anthropic Claude (Sonnet 5.5, Fable 5.2, Opus 5.5, Haiku 5.5, plus Fable 5.1 and 4.x models), with a collapsible older-models picker and optional custom model ID. Executive-style Markdown or structured JSON notes, a live preview of the notes as the model writes them, an editable system prompt, and an automatic fallback that can be any provider and model (for example Groq first, Gemini as backup).
+- **Choice of speech-to-text**: 12 engines, grouped in Settings: cloud platforms (Google Cloud Speech-to-Text v1/v2, Azure AI Speech, OpenAI, Mistral Voxtral), speech specialists (AssemblyAI, Deepgram Nova-3, ElevenLabs Scribe, Speechmatics, Gladia, Rev.ai) and Indic/fast engines (Sarvam AI, Groq Whisper), with a model picker for each. All label speakers (diarization) except Groq Whisper and OpenAI's default `gpt-transcribe` (pick `gpt-4o-transcribe-diarize` for speaker labels).
+- **English–Indic code-switching**: accurate transcripts of mixed-language meetings with Sarvam AI's `saaras:v4` model (plus `saaras:v3` under older models), Deepgram's multilingual Nova-3, Speechmatics' bilingual packs (such as `en_ta`), Gladia's code-switching or Azure's Indian locales.
+- **Choice of note-generation model**: 17 providers, grouped in Settings: frontier labs (Google Gemini, Anthropic Claude, OpenAI, xAI Grok, Mistral AI), open-weight labs (DeepSeek, Qwen, Kimi, GLM, MiniMax), fast inference and model hubs (Groq, OpenRouter, Together AI, Fireworks AI) and local & custom (Ollama, LM Studio, or any OpenAI-compatible endpoint such as vLLM or LiteLLM), each with curated current models, a collapsible older-models picker and an optional custom model ID. Every provider except Gemini, Claude, GLM, MiniMax and Groq can list the models it offers with **Load available models**. Executive-style Markdown or structured JSON notes, a live preview of the notes as the model writes them, an editable system prompt, and an automatic fallback that can be any provider and model (for example Groq first, Gemini as backup).
 - **Easy to extend**: every speech-to-text and LLM engine is a small self-describing module, so adding a provider needs one file and one registry line (see [docs/ADDING_PROVIDERS.md](docs/ADDING_PROVIDERS.md)).
 - **Automatic meeting detection** (Windows and Linux; macOS coming later): when Google Meet, Zoom or Microsoft Teams starts using your microphone, a floating overlay offers to record, then shows the timer, a "Meeting ended?" prompt and processing status. No browser extension needed.
 - **Optional Google Meet and Zoom extension**: a floating overlay inside the Chrome tab with one-click recording and live processing status.
@@ -126,9 +130,10 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
    - **Google Cloud Speech-to-Text**: enter your Google Cloud API key and project ID (see [GCS setup](docs/GCS-SETUP.md) for long recordings).
    - **Sarvam AI**: paste your Sarvam AI API key (best for meetings that mix English with Indic languages).
    - **Groq Whisper**: paste your Groq API key ([get one in the Groq console](https://console.groq.com/keys)). Fast and cheap, but no speaker labels.
+   - **Deepgram**, **OpenAI**, **ElevenLabs Scribe**, **Speechmatics**, **Gladia**, **Rev.ai**, **Mistral Voxtral** or **Azure AI Speech**: paste that service's API key (Azure also needs your Speech resource's region).
 
    Each engine has a model picker below its key.
-3. In **Settings → Notes**, choose **Gemini** ([API key from Google AI Studio](https://aistudio.google.com/app/apikey)), **Groq** ([API key from the Groq console](https://console.groq.com/keys)) or **Claude** ([API key from the Anthropic console](https://console.anthropic.com/settings/keys)) and pick a model. Optionally set a fallback provider and model in case the first one fails (Groq's free tier can reject very long transcripts).
+3. In **Settings → Notes**, choose a provider, for example **Gemini** ([API key from Google AI Studio](https://aistudio.google.com/app/apikey)), **Claude** ([API key from the Anthropic console](https://console.anthropic.com/settings/keys)), **OpenAI**, **DeepSeek**, **OpenRouter** (hundreds of models with one key) or **Ollama** (runs on your computer, no key), and pick a model. Optionally set a fallback provider and model in case the first one fails (Groq's free tier can reject very long transcripts).
 4. In **Settings → System**, click **Download & Install FFmpeg** if it is not already installed.
 5. Optional: in **Settings → Integrations**, connect **Notion** and add your **calendars** (paste a calendar's ICS link, or sign in with Google).
 
@@ -221,8 +226,8 @@ Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** a
 
 On first run, open **Settings** and add:
 
-- **Speech-to-text**: an AssemblyAI, Google Cloud, Sarvam AI or Groq API key.
-- **Notes**: a Gemini ([get it here](https://aistudio.google.com/app/apikey)), Groq ([get it here](https://console.groq.com/keys)) or Anthropic Claude ([get it here](https://console.anthropic.com/settings/keys)) API key. One Groq key covers both speech-to-text and notes.
+- **Speech-to-text**: an API key for the engine you pick (Google Cloud, Azure, OpenAI, Mistral, AssemblyAI, Deepgram, ElevenLabs, Speechmatics, Gladia, Rev.ai, Sarvam AI or Groq).
+- **Notes**: an API key for the provider you pick, for example Gemini ([get it here](https://aistudio.google.com/app/apikey)), Groq ([get it here](https://console.groq.com/keys)) or Anthropic Claude ([get it here](https://console.anthropic.com/settings/keys)), or a running Ollama or LM Studio server (no key). One Groq, OpenAI or Mistral key covers both speech-to-text and notes.
 - **Notion** (optional): an integration token and a parent page or database ID.
 
 See [AGENTS.md](AGENTS.md) for an architecture overview of the main process, renderer, processing pipeline and extension bridge.
@@ -285,11 +290,11 @@ macOS: yes, as a beta for macOS 14.2 and later on Apple silicon and Intel Macs (
 
 ### Where is my data stored? Is it private?
 
-Recordings, transcripts and notes are stored locally on your computer. There is no MeetMind server or account: audio is sent only to the speech-to-text provider you choose, and the transcript only to the note-generation provider you choose (Gemini, Groq or Claude), using your own API keys. Notion sync is optional. Settings › Storage shows how much space recordings take, and "Keep recordings" can delete recordings older than a chosen period while keeping their notes and transcripts.
+Recordings, transcripts and notes are stored locally on your computer. There is no MeetMind server or account: audio is sent only to the speech-to-text provider you choose, and the transcript only to the note-generation provider you choose, using your own API keys. With Ollama or LM Studio the notes are written on your own computer, so the transcript never leaves it. Notion sync is optional. Settings › Storage shows how much space recordings take, and "Keep recordings" can delete recordings older than a chosen period while keeping their notes and transcripts.
 
 ### Which languages are supported?
 
-Language support depends on the speech-to-text engine you choose. For meetings that mix English and Indic languages, use Sarvam AI's `saaras:v4` model (`saaras:v3` is also available under older models), which handles code-switching within a sentence. Groq's Whisper models support many languages including Indic languages but are weaker on mixed-language speech.
+Language support depends on the speech-to-text engine you choose. For meetings that mix English and Indic languages, use Sarvam AI's `saaras:v4` model (`saaras:v3` is also available under older models), which handles code-switching within a sentence. Deepgram (`multi`), Speechmatics (bilingual packs such as `en_ta`), Gladia (several languages with code-switching), ElevenLabs Scribe v3 and Azure AI Speech (Indian locales) also handle mixed-language meetings. Groq's Whisper models support many languages including Indic languages but are weaker on mixed-language speech.
 
 ### How is MeetMind different from Otter.ai or Fireflies.ai?
 

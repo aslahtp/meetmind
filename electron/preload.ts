@@ -187,10 +187,11 @@ const meetmind = {
     testConnection: (token, dbId) => ipcRenderer.invoke('notion:test', token, dbId),
   },
 
-  // STT / LLM providers (descriptors + generic connection test)
+  // STT / LLM providers (descriptors, generic connection test, a server's own model list)
   providers: {
     list: () => ipcRenderer.invoke('providers:list'),
     test: (opts) => ipcRenderer.invoke('providers:test', opts),
+    listModels: (opts) => ipcRenderer.invoke('providers:list-models', opts),
   },
 
   // Gemini

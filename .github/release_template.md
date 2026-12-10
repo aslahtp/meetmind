@@ -41,6 +41,7 @@ gh attestation verify MeetMind-x.y.z-arm64.dmg --repo aslahtp/meetmind
    - For **Google STT**: Enter your Google Cloud API key and Project ID.
    - For **Sarvam AI STT**: Paste your Sarvam AI API key
    - For **Groq Whisper**: Paste your Groq API key (no speaker labels)
+   - Deepgram, OpenAI, ElevenLabs, Speechmatics, Gladia, Rev.ai, Mistral Voxtral and Azure AI Speech each need their own API key (Azure also needs its region).
    - Each engine has a model picker under its key.
 5. Run a quick test recording.
 
@@ -78,4 +79,4 @@ Then set up your keys as for Windows (step 4 above); FFmpeg is already included.
 1. Open the **MeetMind** desktop app.
 2. Join a meeting on **Google Meet** or **Zoom**.
 3. On Windows and Linux, accept MeetMind's floating prompt when the call starts; on any system, press **Record** in the app or use the Chrome extension's button.
-4. When finished, stop recording — MeetMind will automatically transcribe the audio, generate notes with your chosen model (Gemini, Groq or Claude), and sync to Notion if it's connected.
+4. When finished, stop recording — MeetMind will automatically transcribe the audio, generate notes with your chosen model (for example Gemini, Claude, OpenAI, DeepSeek, an OpenRouter model or a local Ollama model), and sync to Notion if it's connected.

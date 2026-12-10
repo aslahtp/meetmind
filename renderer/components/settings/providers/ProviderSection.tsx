@@ -7,7 +7,7 @@ import { errorMessage } from '../../../lib/errors';
 import type { FormChange, ProviderFieldKey, SettingsForm } from '../types';
 import { SettingsGroup, KeyGuide, TestAction, RadioCardGroup, ExternalLink } from '../SettingsParts';
 import { useApp } from '../../../lib/app-context';
-import { isProviderConfigured, findProvider, selectedProvider } from '../../../lib/providers';
+import { isProviderConfigured, findProvider, selectedProvider, groupProviders, needsApiKey } from '../../../lib/providers';
 import { providerIcon } from './providerIcons';
 import ModelSelect, { modelMode } from './ModelSelect';
 
@@ -128,8 +128,12 @@ function FallbackPicker({ providers, form, onChange }: FallbackPickerProps) {
             className="input"
           >
             <option value="">None (disabled)</option>
-            {providers.llm.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
+            {groupProviders(providers.llm, 'llm').map((g) => (
+              <optgroup key={g.id} label={g.label}>
+                {g.providers.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>
@@ -147,22 +151,25 @@ function FallbackPicker({ providers, form, onChange }: FallbackPickerProps) {
                 <>
                   <optgroup label="Current">
                     {fbProvider.models.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name} — {m.badge}</option>
+                      <option key={m.id} value={m.id}>{m.badge ? `${m.name} — ${m.badge}` : m.name}</option>
                     ))}
                   </optgroup>
                   {fbOlder.length > 0 && (
                     <optgroup label="Older">
                       {fbOlder.map((m) => (
-                        <option key={m.id} value={m.id}>{m.name} — {m.badge}</option>
+                        <option key={m.id} value={m.id}>{m.badge ? `${m.name} — ${m.badge}` : m.name}</option>
                       ))}
                     </optgroup>
                   )}
                 </>
               ) : fbProvider.models.map((m) => (
-                <option key={m.id} value={m.id}>{m.name} — {m.badge}</option>
+                <option key={m.id} value={m.id}>{m.badge ? `${m.name} — ${m.badge}` : m.name}</option>
               ))}
               {fb.model && modelMode(fbProvider, fb.model) === 'custom' && (
                 <option value={fb.model}>{fb.model} (custom)</option>
+              )}
+              {!fb.model && fbProvider.customModelOnly && (
+                <option value="">Set a model in {fbProvider.name}'s own settings</option>
               )}
             </select>
           </div>
@@ -170,7 +177,9 @@ function FallbackPicker({ providers, form, onChange }: FallbackPickerProps) {
       </div>
       {fbProvider && !isProviderConfigured(fbProvider, form) && (
         <p className="hint" role="status">
-          {fbProvider.name} has no API key yet, so the fallback is skipped until you add one in its own settings.
+          {needsApiKey(fbProvider)
+            ? `${fbProvider.name} has no API key yet, so the fallback is skipped until you add one in its own settings.`
+            : `${fbProvider.name} isn't set up yet, so the fallback is skipped until you set it up in its own settings.`}
         </p>
       )}
     </SettingsGroup>
@@ -195,7 +204,7 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
   const k = KINDS[kind];
   if (!providers) return null;
 
-  const options = providers[kind];
+  const groups = groupProviders(providers[kind], kind);
   const provider = selectedProvider(providers, kind, form);
   if (!provider) return null;
   const models = form[k.modelsKey] || {};
@@ -214,15 +223,20 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
     onChange(key, val);
   };
 
+  /** The provider's (possibly unsaved) credential and option values. */
+  const formValues = () => {
+    const values: Record<string, string> = {};
+    for (const f of [...provider.credentials, ...(provider.options || [])]) {
+      values[f.configKey] = form[fieldKey(f)] || f.defaultValue || '';
+    }
+    return values;
+  };
+
   const handleTest = async () => {
     setTesting(true);
     setResult(null);
     try {
-      const values: Record<string, string> = {};
-      for (const f of [...provider.credentials, ...(provider.options || [])]) {
-        values[f.configKey] = form[fieldKey(f)] || f.defaultValue || '';
-      }
-      setResult(await window.meetmind.providers.test({ kind, id: provider.id, values, model }));
+      setResult(await window.meetmind.providers.test({ kind, id: provider.id, values: formValues(), model }));
     } catch (err) {
       setResult({ success: false, error: errorMessage(err) });
     } finally {
@@ -239,13 +253,16 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
       >
         <RadioCardGroup
           label={k.pickerTitle}
-          options={options}
+          options={groups.flatMap((g) => g.providers)}
+          groups={groups.map((g) => ({ id: g.id, label: g.label, options: g.providers }))}
           value={provider.id}
           onChange={(id) => { onChange(k.providerKey, id); setResult(null); }}
-          className="space-y-16"
+          className="space-y-32"
+          groupClassName="grid grid-cols-1 lg:grid-cols-2 gap-16"
           renderOption={(p) => {
             const Icon = providerIcon(p.icon);
-            const hasKey = isProviderConfigured(p, form);
+            const ready = isProviderConfigured(p, form);
+            const keyed = needsApiKey(p);
             return (
               <span className="flex items-start gap-16">
                 <AvatarTile size={40}>
@@ -254,14 +271,16 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
                 <span className="flex-1 min-w-0 block">
                   <span className="flex flex-wrap items-center gap-8">
                     <span className="text-body-sm font-medium text-ink">{p.name}</span>
-                    <span className="pill-quiet">{p.badge}</span>
-                    <span className="pill">
-                      <StatusDot tone={hasKey ? 'ok' : 'neutral'} />
-                      {hasKey ? 'Key set' : 'No key'}
-                    </span>
+                    {p.badge && <span className="pill-quiet">{p.badge}</span>}
                   </span>
                   <span className="block text-caption text-graphite mt-8">{p.description}</span>
-                  <span className="block text-caption text-graphite mt-4">{p.pricing}</span>
+                  <span className="flex flex-wrap items-center gap-8 mt-8">
+                    <span className="pill">
+                      <StatusDot tone={ready ? 'ok' : 'neutral'} />
+                      {keyed ? (ready ? 'Key set' : 'No key') : (ready ? 'Local' : 'Not set')}
+                    </span>
+                    {p.pricing && <span className="text-caption text-graphite">{p.pricing}</span>}
+                  </span>
                 </span>
               </span>
             );
@@ -276,7 +295,7 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
       >
         <div className="space-y-16">
           <ProviderFields kind={kind} providerId={provider.id} fields={provider.credentials} form={form} onChange={handleFieldChange} />
-          <KeyGuide steps={provider.guide} />
+          <KeyGuide steps={provider.guide} title={needsApiKey(provider) ? undefined : 'How to set it up'} />
         </div>
       </SettingsGroup>
 
@@ -293,6 +312,7 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
           value={model}
           onChange={setModel}
           toggle={kind === 'llm'}
+          loadModels={provider.canListModels ? () => window.meetmind.providers.listModels({ kind, id: provider.id, values: formValues() }) : undefined}
         />
         {provider.options && provider.options.length > 0 && (
           <div className="rule pt-24 space-y-16">

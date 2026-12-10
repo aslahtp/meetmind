@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, ListRestart, Loader2 } from 'lucide-react';
 import { TextField, SegmentedControl } from '../../ui/index';
 import { RadioCardGroup } from '../SettingsParts';
-import type { ModelOption, ProviderDescriptor } from '@shared';
+import type { ListedModel, ModelOption, Outcome, ProviderDescriptor, ProviderModelsResult } from '@shared';
+import { errorMessage } from '../../../lib/errors';
 
 /** Which of the model pickers is showing. */
 export type ModelMode = 'pinned' | 'custom';
@@ -14,6 +15,7 @@ const MODE_HINTS: Record<ModelMode, string> = {
 
 /** Which picker a saved model ID belongs to. */
 export function modelMode(provider: ProviderDescriptor, value: string | undefined): ModelMode {
+  if (provider.customModelOnly) return 'custom';
   if (!value || provider.models.some((m) => m.id === value) || provider.olderModels?.some((m) => m.id === value)) {
     return 'pinned';
   }
@@ -85,6 +87,55 @@ function OlderModelsSection({ label, models, value, onChange }: OlderModelsSecti
 }
 
 /**
+ * "Load available models" for providers that can list their server's models (local servers,
+ * OpenRouter, …). The result fills a <datalist> the model-ID field suggests from.
+ */
+function ModelListLoader({ listId, load }: { listId: string; load: () => Promise<Outcome<ProviderModelsResult>> }) {
+  const [loading, setLoading] = useState(false);
+  const [models, setModels] = useState<ListedModel[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await load();
+      if (res.success) setModels(res.models);
+      else setError(res.error);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center gap-16">
+        <button type="button" onClick={run} disabled={loading} className="btn-ghost btn-sm">
+          {loading
+            ? <Loader2 size={14} strokeWidth={2} className="spinner" aria-hidden="true" />
+            : <ListRestart size={14} strokeWidth={2} aria-hidden="true" />}
+          {models ? 'Reload available models' : 'Load available models'}
+        </button>
+        <span className="hint" role="status">
+          {error
+            ? <span className="text-ink">{error}</span>
+            : models && (models.length
+              ? `${models.length} model${models.length === 1 ? '' : 's'} found. Start typing in the field to pick one.`
+              : 'The server reported no models.')}
+        </span>
+      </div>
+      <datalist id={listId}>
+        {(models || []).map((m) => (
+          <option key={m.id} value={m.id}>{m.name && m.name !== m.id ? m.name : undefined}</option>
+        ))}
+      </datalist>
+    </div>
+  );
+}
+
+/**
  * Model picker for a provider: curated cards (plus a collapsible "Show older models"
  * list when `olderModels` is present) and, when the provider allows it, a free-text
  * field for any other model ID.
@@ -98,9 +149,11 @@ interface ModelSelectProps {
   value: string;
   onChange: (id: string) => void;
   toggle?: boolean;
+  /** Reads the provider's own model list (shown when the descriptor sets `canListModels`). */
+  loadModels?: () => Promise<Outcome<ProviderModelsResult>>;
 }
 
-export default function ModelSelect({ idPrefix, label, provider, value, onChange, toggle = false }: ModelSelectProps) {
+export default function ModelSelect({ idPrefix, label, provider, value, onChange, toggle = false, loadModels }: ModelSelectProps) {
   const olderModels = provider.olderModels ?? [];
   const useToggle = toggle && Boolean(provider.allowCustomModel);
   const [mode, setMode] = useState<ModelMode>(() => modelMode(provider, value));
@@ -113,18 +166,28 @@ export default function ModelSelect({ idPrefix, label, provider, value, onChange
   }, [value]);
 
   const custom = savedMode === 'custom' ? value : '';
+  const listId = `${idPrefix}-available-models`;
+  const canList = Boolean(provider.canListModels && loadModels);
   const customField = provider.allowCustomModel && (
-    <TextField
-      id={`${idPrefix}-custom-model`}
-      label={useToggle ? 'Model ID' : 'Custom model ID (optional)'}
-      hint={useToggle
-        ? `Clear the field to go back to ${provider.defaultModel}.`
-        : 'Use a model that isn\'t listed above. Clear the field or pick a card to go back to the curated list.'}
-      value={custom}
-      onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value.trim() || provider.defaultModel)}
-      placeholder={provider.defaultModel}
-    />
+    <div className="space-y-16">
+      <TextField
+        id={`${idPrefix}-custom-model`}
+        label={useToggle || provider.customModelOnly ? 'Model ID' : 'Custom model ID (optional)'}
+        hint={provider.customModelOnly
+          ? 'Required: the exact model ID your server serves.'
+          : useToggle
+            ? `Clear the field to go back to ${provider.defaultModel}.`
+            : 'Use a model that isn\'t listed above. Clear the field or pick a card to go back to the curated list.'}
+        value={custom}
+        list={canList ? listId : undefined}
+        onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value.trim() || provider.defaultModel)}
+        placeholder={provider.defaultModel || 'e.g. llama-3.3-70b-instruct'}
+      />
+      {canList && loadModels && <ModelListLoader listId={listId} load={loadModels} />}
+    </div>
   );
+
+  if (provider.customModelOnly) return <div className="space-y-16">{customField}</div>;
 
   if (!useToggle) {
     return (

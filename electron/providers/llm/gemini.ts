@@ -162,6 +162,7 @@ const provider: LLMProvider = {
   name: 'Google Gemini',
   badge: 'Gemini 4',
   icon: 'gemini',
+  group: 'frontier',
   pricing: 'Free tier available, then pay-per-token',
   description: 'Fast, high-quality structured generation with a 1M-token context window.',
   credentials: [

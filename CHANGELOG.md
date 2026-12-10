@@ -1,10 +1,24 @@
 ---
 tags: [meta, changelog]
-updated: 2026-12-02
+updated: 2026-12-10
 ---
 # Changelog
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
+
+## [4.21.0] - 2026-12-10
+
+### Added
+
+- **Note generation**: 14 new providers: OpenAI, xAI Grok, Mistral AI, DeepSeek, Qwen (Alibaba Cloud), Kimi (Moonshot AI), GLM (Z.ai), MiniMax, OpenRouter, Together AI, Fireworks AI, Ollama, LM Studio and any custom OpenAI-compatible endpoint (vLLM, LiteLLM and others), each usable as the primary or the fallback.
+- **Speech-to-text**: 8 new engines: Deepgram (Nova-3, multilingual), OpenAI (GPT Transcribe, plus a speaker-labelled model), ElevenLabs Scribe, Speechmatics, Gladia, Rev.ai, Mistral Voxtral and Azure AI Speech, all but OpenAI's default model with speaker labels.
+- **Settings**: A **Load available models** button lists the models a provider offers (OpenAI, xAI, Mistral, DeepSeek, Qwen, Kimi, OpenRouter, Together, Fireworks, Ollama, LM Studio and custom servers), to fill in the model ID.
+- **Settings**: Region choices for Deepgram, Speechmatics, Rev.ai, Azure, Qwen, Kimi, GLM and MiniMax, reasoning-effort or thinking options where the model supports them, and a context-size option for Ollama so long transcripts aren't cut off.
+
+### Changed
+
+- **Settings**: The transcription and notes engine pickers group providers under headings (cloud platforms, speech specialists, Indic & fast; frontier labs, open-weight labs, model hubs, local & custom), and the fallback picker groups them the same way.
+- **Settings**: Local providers show "Local" instead of "Key set", and one OpenAI or Mistral key now covers both transcription and notes, like Groq's.
 
 ## [4.20.1] - 2026-12-02
 

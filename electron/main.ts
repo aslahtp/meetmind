@@ -1674,6 +1674,20 @@ function registerIpcHandlers() {
     }
   });
 
+  // A provider's own model list (local servers, OpenRouter, …), read with the form's values.
+  ipc.handle('providers:list-models', async (_e, { kind, id, values }) => {
+    try {
+      const registry = registries[kind];
+      if (!registry) throw new Error(`Unknown provider kind "${kind}"`);
+      const provider = registry.get(id);
+      if (typeof provider.listModels !== 'function') throw new Error(`${provider.name} can't list its models`);
+      const config = { ...getConfig(), ...(values || {}) };
+      return { success: true, models: await provider.listModels({ config }) };
+    } catch (err) {
+      return { success: false, error: errorMessage(err) };
+    }
+  });
+
   ipc.handle('gemini:default-system-prompt', () => DEFAULT_SYSTEM_PROMPT);
 
   ipc.handle('gemini:default-md-system-prompt', () => DEFAULT_MD_SYSTEM_PROMPT);

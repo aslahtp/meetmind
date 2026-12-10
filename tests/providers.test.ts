@@ -17,6 +17,7 @@ import geminiLlm from '../electron/providers/llm/gemini';
 import { readEvents } from '../electron/providers/shared/sse';
 import { generateNotes } from '../electron/services/notes';
 import { migrateLegacyModels, migrateProviderModels } from '../electron/utils/configMigration';
+import { PROVIDER_GROUPS, isProviderConfigured, needsApiKey } from '../renderer/lib/providers';
 
 type FetchMock = Mock<typeof fetch>;
 
@@ -86,9 +87,27 @@ describe('provider registry contract', () => {
         const ids = registry.list().map((p) => p.id);
         expect(new Set(ids).size).toBe(ids.length);
         for (const p of registry.list()) {
-          expect(p.models.some((m) => m.id === p.defaultModel)).toBe(true);
+          if (p.customModelOnly) {
+            // The user types the model (local and custom servers): no curated list, no default.
+            expect(p.models).toEqual([]);
+            expect(p.defaultModel).toBe('');
+            expect(p.allowCustomModel).toBe(true);
+          } else {
+            expect(p.models.some((m) => m.id === p.defaultModel)).toBe(true);
+          }
           expect(p.credentials.some((f) => f.required)).toBe(true);
           for (const f of p.credentials) expect(f.configKey).toBeTruthy();
+        }
+      });
+
+      it('puts every provider under a Settings heading', () => {
+        const groups = PROVIDER_GROUPS[kind as 'stt' | 'llm'].map((g) => g.id);
+        for (const p of registry.list()) expect(groups).toContain(p.group);
+      });
+
+      it('implements listModels exactly when canListModels is set', () => {
+        for (const p of registry.list()) {
+          expect(typeof p.listModels === 'function').toBe(Boolean(p.canListModels));
         }
       });
 
@@ -103,6 +122,17 @@ describe('provider registry contract', () => {
       });
     });
   }
+
+  it('counts a local server URL default as configured, and keyless providers as needing no key', () => {
+    const { llm } = describeProviders();
+    const ollama = llm.find((p) => p.id === 'ollama')!;
+    const custom = llm.find((p) => p.id === 'custom')!;
+    expect(isProviderConfigured(ollama, {})).toBe(true);
+    expect(needsApiKey(ollama)).toBe(false);
+    expect(isProviderConfigured(custom, {})).toBe(false);
+    expect(isProviderConfigured(custom, { customLlmBaseUrl: 'http://localhost:8000/v1' })).toBe(true);
+    expect(needsApiKey(llm.find((p) => p.id === 'openai'))).toBe(true);
+  });
 
   it('includes Groq for both STT and LLM', () => {
     expect(sttRegistry.has('groq')).toBe(true);
@@ -122,9 +152,16 @@ describe('provider registry contract', () => {
     }
   });
 
-  it('shares groqApiKey between STT and LLM without duplicating the config key', () => {
+  it('shares one key between STT and LLM for Groq, OpenAI and Mistral without duplicating it', () => {
     const keys = providerConfigKeys().map((k) => k.configKey);
-    expect(keys.filter((k) => k === 'groqApiKey')).toHaveLength(1);
+    for (const key of ['groqApiKey', 'openaiApiKey', 'mistralApiKey']) {
+      expect(keys.filter((k) => k === key)).toHaveLength(1);
+    }
+  });
+
+  it('keeps the defaults for new installs (Google Cloud STT, Gemini)', () => {
+    expect(sttRegistry.defaultId()).toBe('google');
+    expect(llmRegistry.defaultId()).toBe('gemini');
   });
 
   it('rejects incomplete and duplicate providers', () => {
@@ -154,6 +191,7 @@ describe('provider registry contract', () => {
     expect(keys).toEqual(expect.arrayContaining([
       'sarvamMode', 'sarvamKeyterms', 'assemblyAiKeyterms', 'googleCloudLocation',
       'geminiThinkingLevel', 'claudeEffort', 'groqReasoningEffort',
+      'openaiApiKey', 'mistralApiKey', 'ollamaBaseUrl', 'deepgramApiKey', 'azureSpeechRegion',
     ]));
   });
 

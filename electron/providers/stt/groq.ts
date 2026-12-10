@@ -1,8 +1,7 @@
 import type { STTProvider, STTTranscribeArgs, ProviderDeps, ProviderTestArgs, TranscriptSegment } from '../../shared';
 import fs from 'fs';
-import * as logger from '../shared/log';
-import { fetchJson, sleep, type HttpError } from '../shared/http';
-import { getWavDurationSeconds, extractWavChunkBuffer, planChunks, mergeTranscriptSegments } from '../shared/wav';
+import { fetchJson, type HttpError } from '../shared/http';
+import { transcribeInChunks } from '../shared/chunked-stt';
 
 const GROQ_BASE = 'https://api.groq.com/openai/v1';
 // Groq's upload cap is 25 MB on the free tier. 16 kHz mono 16-bit WAV is ~1.92 MB/min,
@@ -48,54 +47,33 @@ function parseGroqSegments(input: unknown, offsetSeconds = 0) {
   return segments;
 }
 
+/** Send one chunk to Groq's transcription endpoint (FormData bodies are single-use, so built per call). */
 async function transcribeChunk(
   audioBuffer: Uint8Array<ArrayBuffer>,
-  {
-    apiKey,
-    model,
-    language,
-    prompt,
-    fetchImpl,
-    sleepImpl,
-  }: {
-    apiKey: string;
-    model: string;
-    language?: string;
-    prompt?: string;
-    fetchImpl: typeof fetch;
-    sleepImpl: (ms: number) => Promise<void>;
-  }
+  { apiKey, model, language, prompt, fetchImpl }:
+    { apiKey: string; model: string; language?: string; prompt?: string; fetchImpl: typeof fetch }
 ) {
-  for (let attempt = 0; ; attempt++) {
-    // FormData bodies are single-use, so rebuild on every attempt.
-    const form = new FormData();
-    form.append('file', new Blob([audioBuffer], { type: 'audio/wav' }), 'audio.wav');
-    form.append('model', model);
-    form.append('response_format', 'verbose_json');
-    form.append('temperature', '0');
-    form.append('timestamp_granularities[]', 'segment');
-    if (language) form.append('language', language);
-    if (prompt) form.append('prompt', prompt);
+  const form = new FormData();
+  form.append('file', new Blob([audioBuffer], { type: 'audio/wav' }), 'audio.wav');
+  form.append('model', model);
+  form.append('response_format', 'verbose_json');
+  form.append('temperature', '0');
+  form.append('timestamp_granularities[]', 'segment');
+  if (language) form.append('language', language);
+  if (prompt) form.append('prompt', prompt);
 
-    try {
-      return await fetchJson(
-        `${GROQ_BASE}/audio/transcriptions`,
-        { method: 'POST', headers: authHeaders(apiKey), body: form },
-        { label: 'Groq transcription', fetchImpl }
-      );
-    } catch (thrown) {
-      const err = thrown as HttpError;
-      if (err.status === 429 && attempt < MAX_RETRIES) {
-        const waitMs = err.retryAfterMs || 5000 * (attempt + 1);
-        logger.warn('Groq rate limited, retrying', { attempt: attempt + 1, waitMs });
-        await sleepImpl(waitMs);
-        continue;
-      }
-      if (err.status === 413) {
-        throw new Error('Groq rejected the audio chunk as too large (25 MB free-tier limit).');
-      }
-      throw err;
+  try {
+    return await fetchJson(
+      `${GROQ_BASE}/audio/transcriptions`,
+      { method: 'POST', headers: authHeaders(apiKey), body: form },
+      { label: 'Groq transcription', fetchImpl }
+    );
+  } catch (thrown) {
+    const err = thrown as HttpError;
+    if (err.status === 413) {
+      throw new Error('Groq rejected the audio chunk as too large (25 MB free-tier limit).');
     }
+    throw err;
   }
 }
 
@@ -105,26 +83,20 @@ async function transcribe({ wavPath, model, config, onProgress }: STTTranscribeA
   if (!fs.existsSync(wavPath)) throw new Error(`Audio file not found: ${wavPath}`);
 
   const fetchImpl = deps.fetchImpl || globalThis.fetch;
-  const sleepImpl = deps.sleepImpl || sleep;
-  const durationSeconds = deps.durationSeconds ?? getWavDurationSeconds(wavPath);
-  const chunks = planChunks(durationSeconds, CHUNK_SECONDS, OVERLAP_SECONDS);
-  const extract = deps.extractChunk || extractWavChunkBuffer;
   const language = (config.groqSttLanguage || '').trim();
   const prompt = (config.groqSttPrompt || '').trim();
 
-  logger.info('Groq STT', { model, chunkCount: chunks.length, durationSeconds: Math.round(durationSeconds) });
-  onProgress?.(0);
-
-  const groups = [];
-  for (let i = 0; i < chunks.length; i++) {
-    const { start, end } = chunks[i];
-    const audio = extract(wavPath, start, end);
-    const response = await transcribeChunk(audio, { apiKey, model, language, prompt, fetchImpl, sleepImpl });
-    groups.push(parseGroqSegments(response, start));
-    onProgress?.((i + 1) / chunks.length);
-  }
-
-  const segments = mergeTranscriptSegments(groups, OVERLAP_SECONDS);
+  const segments = await transcribeInChunks({
+    wavPath,
+    label: `Groq (${model})`,
+    chunkSeconds: CHUNK_SECONDS,
+    overlapSeconds: OVERLAP_SECONDS,
+    request: (audio) => transcribeChunk(audio, { apiKey, model, language, prompt, fetchImpl }),
+    parse: (response, { start }) => parseGroqSegments(response, start),
+    onProgress,
+    deps,
+    maxRetries: MAX_RETRIES,
+  });
   if (!segments.length) {
     throw new Error('No speech detected in the recording (Groq returned an empty transcript).');
   }
@@ -151,6 +123,7 @@ const provider: STTProvider = {
   name: 'Groq Whisper',
   badge: 'Whisper v3',
   icon: 'groq',
+  group: 'indic-fast',
   pricing: 'Free tier available, then from $0.04/hour of audio',
   description:
     'Very fast Whisper transcription on Groq hardware. No speaker diarization, and weaker than Sarvam for English/Indic code-switching.',

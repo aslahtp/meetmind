@@ -20,9 +20,11 @@ Linux x64 that turns online meetings into written meeting notes. It:
    Tap API; Linux: Electron's loopback, or FFmpeg recording the PulseAudio/PipeWire output monitor)
    and the microphone at the same time, on the user's own computer. Nothing joins the
    meeting as a bot or participant.
-2. Sends the recording to a speech to text engine chosen by the user (AssemblyAI, Google Cloud
-   Speech to Text v1/v2, Sarvam AI, or Groq Whisper) to get a speaker labeled transcript.
-3. Sends the transcript to the user's chosen LLM (Google Gemini, Groq or Anthropic Claude, with an optional cross-provider fallback) to produce structured meeting notes (executive
+2. Sends the recording to a speech to text engine chosen by the user (one of 12: Google Cloud
+   Speech to Text v1/v2, Azure AI Speech, OpenAI, Mistral Voxtral, AssemblyAI, Deepgram,
+   ElevenLabs Scribe, Speechmatics, Gladia, Rev.ai, Sarvam AI or Groq Whisper) to get a speaker
+   labeled transcript.
+3. Sends the transcript to the user's chosen LLM (one of 17: Google Gemini, Anthropic Claude, OpenAI, xAI Grok, Mistral, DeepSeek, Qwen, Kimi, GLM, MiniMax, Groq, OpenRouter, Together AI, Fireworks AI, a local Ollama or LM Studio server, or any OpenAI-compatible endpoint, with an optional cross-provider fallback) to produce structured meeting notes (executive
    summary, agenda, decisions, an action items table) as either structured JSON or Markdown.
 4. Stores everything locally in a SQLite database (via `sql.js`), and optionally exports a PDF,
    copies Markdown, or syncs a formatted page to Notion.
@@ -59,8 +61,8 @@ Three build artifacts come out of this one repository:
         |                                            |
         v                                            |
  runProcessingPipeline() in main.ts  ------------------+
-   Stage 1: electron/services/transcription.ts  -> electron/providers/stt/* (Google / AssemblyAI / Sarvam / Groq)
-   Stage 2: electron/services/notes.ts          -> electron/providers/llm/* (Gemini / Groq / Claude; JSON or Markdown notes)
+   Stage 1: electron/services/transcription.ts  -> electron/providers/stt/* (12 engines, see section 5.1)
+   Stage 2: electron/services/notes.ts          -> electron/providers/llm/* (17 providers, see section 5.2; JSON or Markdown notes)
    Stage 3: electron/services/notion.ts         (optional, if configured)
         |
         v
@@ -182,7 +184,7 @@ grouped by feature:
 | `dialog` | `dialog:choose-folder` | Native folder picker |
 | `pdf` | `pdf:export`, `pdf:reveal`, `pdf:default-dir` | PDF export |
 | `notion` | `notion:upload`, `notion:test` | Notion sync and connection test (returns resolved page/database type and `latencyMs`) |
-| `providers` | `providers:list`, `providers:test` | Provider descriptors (models, credential/option fields, guides) and generic connection test (returns verified `model` and `latencyMs`) |
+| `providers` | `providers:list`, `providers:test`, `providers:list-models` | Provider descriptors (models, credential/option fields, guides, Settings group) and generic connection test (returns verified `model` and `latencyMs`); `list-models` asks a provider with `canListModels` for the models its server offers, using the unsaved form values merged over the config (returns `{ models: [{ id, label? }] }`), for the "Load available models" button |
 | `gemini` | `gemini:default-system-prompt`, `gemini:default-md-system-prompt` | Default prompt text for Settings |
 | `processing` | `processing:run`, `processing:retry` | Manually (re)run the pipeline on a session |
 | `capture` | `capture:test-begin/test-end` (invoke) | Settings' "Test system audio": switches the macOS capture strategy for one test capture in the main window (on Linux it just wraps the one test capture). Recordings are captured in the capture window, which has its own preload (section 4.1) |
@@ -270,7 +272,8 @@ based on the `theme` setting) driven by CSS custom properties in `renderer/style
 `bg-[rgb(var(--color-background))]`, rather than hardcoded hex colors. Icons from
 `lucide-react` plus a handful of hand-authored brand icon components
 (`GeminiIcon`, `ClaudeIcon`, `AssemblyAiIcon`, `SarvamIcon`, `GroqIcon`, `NotionIcon`, `GoogleCloudIcon`,
-`GoogleCalendarIcon`). Notes/transcript Markdown rendering uses `react-markdown` +
+`GoogleCalendarIcon`), plus monochrome brand logos for the newer providers in `ProviderLogos.tsx`
+(SVGs from lobe-icons, MIT, in `assets/icons/services/lobe/` with its `NOTICE.md`). Notes/transcript Markdown rendering uses `react-markdown` +
 `remark-gfm`, shared between the in-app notes view and the PDF export document; the live
 preview of notes still being written runs the Markdown through `remend` first.
 
@@ -541,25 +544,43 @@ Stage 1 does not force re-transcription to be repeated once Stage 2 later fails)
 
 Every speech-to-text and LLM engine is a self-describing module registered in
 `electron/providers/index.ts` (two registries built by `providers/registry.ts`). A module
-exports its metadata (`id`, `name`, `credentials[]`, curated `models[]`, `defaultModel`,
-`allowCustomModel`, `guide[]`, `capabilities`) plus `transcribe()` (STT) or `generate()` (LLM)
-and `test()`. Consequences:
+exports its metadata (`id`, `name`, `group`, `credentials[]`, curated `models[]`, `defaultModel`,
+`allowCustomModel`, `customModelOnly`, `canListModels`, `guide[]`, `capabilities`) plus `transcribe()` (STT) or `generate()` (LLM),
+`test()` and optionally `listModels()`. Consequences:
 
 - The renderer gets serializable descriptors from `providers:list` and renders Settings, the
   "key set" pills, model pickers and connection tests generically (`ProviderSection.tsx`); the
-  generic `providers:test` IPC replaces the old per-vendor `api:test-*` handlers.
-- Config keys (API keys, project IDs, ...) are derived from each module's `credentials`, so
-  `config.ts` needs no edit for a new provider.
+  generic `providers:test` IPC replaces the old per-vendor `api:test-*` handlers. The engine
+  picker is a set of radio cards grouped under headings by each descriptor's `group`
+  (`PROVIDER_GROUPS` in `renderer/lib/providers.ts`), and the fallback picker uses one
+  `<optgroup>` per group. A keyless provider (Ollama, LM Studio) shows "Local" instead of "Key set".
+- Config keys (API keys, project IDs, ...) are derived from each module's `credentials` and
+  `options` (with `defaultValue` as the store default), so `utils/config.ts` needs no edit for a
+  new provider; the keys are only typed in `ProviderConfigFields` (`electron/shared/config.ts`).
 - The controllers stay provider-agnostic: `services/transcription.ts` (silence check, dispatch)
   and `services/notes.ts` (prompt/mode resolution, JSON parsing, primary -> fallback).
-- Shared helpers live in `providers/shared/` (`http.ts`, `wav.ts`, `log.ts`). Provider modules
-  must not import `electron` at load time, so they are unit-testable.
+- Shared helpers live in `providers/shared/`: `http.ts`, `sse.ts`, `wav.ts`, `log.ts`, and
+  - `openai-compat-llm.ts` (`createOpenAICompatibleLLM()`): every OpenAI-compatible LLM is a
+    spec on it. It streams `chat/completions`, sends `response_format: json_object` in JSON mode
+    and retries without it (or without `temperature`, or without streaming) when a model rejects
+    it, throws on `finish_reason: length` / content filter so the fallback runs, drops
+    `reasoning_content` and strips `<think>…</think>` from the preview and the result
+    (`think.ts`), turns 401/403/404/413/429 and context-length errors into readable messages,
+    and offers `listModels()` from `GET /models` (used by OpenAI, xAI, Mistral, DeepSeek, Qwen,
+    Kimi, OpenRouter, Together, Fireworks, LM Studio and Custom).
+  - `chunked-stt.ts` (`transcribeInChunks()`): splits a long WAV into overlapping windows,
+    retries 429s, offsets and merges the segments (Groq, OpenAI, Voxtral, Azure).
+  - `poll.ts` (`pollUntil()`): polls a job API with a timeout (Speechmatics, Gladia, Rev.ai).
+  - `words-to-segments.ts`: groups word-level results into speaker turns, numbering speakers
+    `Speaker 1`, `Speaker 2`, … by first appearance.
+  Provider modules must not import `electron` at load time, so they are unit-testable.
 
 To add an engine see [`ADDING_PROVIDERS.md`](ADDING_PROVIDERS.md).
 
 ### 5.1 Stage 1: Transcription (`electron/services/transcription.ts` + `electron/providers/stt/*`)
 
-The engine is selected by the `sttService` setting: `google` (default), `assemblyai`, `sarvam`
+The engine is selected by the `sttService` setting: `google` (default), `azure`, `openai`,
+`voxtral`, `assemblyai`, `deepgram`, `elevenlabs`, `speechmatics`, `gladia`, `revai`, `sarvam`
 or `groq`. The model comes from `sttModels[<engine>]` (curated list per engine, validated on
 read). The controller checks that the recording is not silent and then calls the provider.
 
@@ -617,6 +638,47 @@ read). The controller checks that the recording is not silent and then calls the
   is labelled `Speaker 1` (`capabilities.diarization: false`), and it is weaker than Sarvam on
   English/Indic code-switching. The same `groqApiKey` is used by the Groq LLM provider.
 
+- **Deepgram** (`POST https://api.deepgram.com/v1/listen`, or `api.eu.deepgram.com` with
+  `deepgramRegion: eu`): the raw WAV as the body, `Authorization: Token <key>`, `nova-3`
+  (default) or `nova-3-medical` (older `nova-2`, `nova-2-meeting`), with `diarize_model=latest`,
+  `smart_format`, `punctuate`, `utterances` and `language` from `deepgramLanguage` (`multi`
+  code-switching by default, `detect` for detection). `deepgramKeyterms` become repeated
+  `keyterm` parameters on Nova-3. Segments come from `results.utterances`. Test: `GET /v1/projects`.
+- **OpenAI** (`POST https://api.openai.com/v1/audio/transcriptions`, multipart): `gpt-transcribe`
+  (default, no speaker labels), `gpt-4o-transcribe-diarize` (`diarized_json` with
+  `chunking_strategy: auto`), `gpt-4o-mini-transcribe` and older `whisper-1` (`verbose_json`).
+  The 25 MB upload cap means 10-minute chunks through `transcribeInChunks()`; speaker letters
+  restart in each chunk, so later chunks are labelled `Speaker A (part 2)`. `openaiSttLanguage`
+  and `openaiSttPrompt` (vocabulary) are optional. The key is shared with the OpenAI LLM.
+- **ElevenLabs Scribe** (`POST https://api.elevenlabs.io/v1/speech-to-text`, `xi-api-key`):
+  `scribe_v3` (default) or `scribe_v2`, `diarize=true`, word timestamps grouped into turns;
+  `elevenlabsLanguage` (`eng+hin` style values add a secondary language on v3) and
+  `elevenlabsKeyterms`. Test: `GET /v1/models`.
+- **Speechmatics** (batch jobs on `{eu1,us1,au1}.asr.api.speechmatics.com/v2`, Bearer): `POST /jobs`
+  with the WAV and a `transcription_config` (`diarization: speaker`, `model` `melia-1` (default,
+  many languages at once) or `enhanced`/`standard` (one language)), polled until `done`,
+  then `GET /jobs/<id>/transcript?format=json-v2`. `speechmaticsLanguage` accepts bilingual packs
+  (for example `en_ta`); `speechmaticsVocab` becomes `additional_vocab`.
+- **Gladia** (`https://api.gladia.io/v2`, `x-gladia-key`): `POST /upload` → `POST /pre-recorded`
+  (`solaria-1` default, `diarization: true`, `language_config` with code-switching when
+  `gladiaLanguages` lists more than one language, custom vocabulary) → poll until `done`;
+  segments from `utterances`.
+- **Rev.ai** (`api.rev.ai` or `ec1.api.rev.ai`, Bearer): `POST /speechtotext/v1/jobs` (multipart
+  `media` + `options`), poll until `transcribed`, then the transcript JSON (`monologues`, one per
+  speaker turn). Test: `GET /account`.
+- **Mistral Voxtral** (`POST https://api.mistral.ai/v1/audio/transcriptions`, Bearer
+  `mistralApiKey`, shared with the Mistral LLM): `voxtral-small-transcribe-3-0` (default) or
+  `voxtral-mini-transcribe-3-0`, `diarize=true`, segment timestamps, `language` and
+  `context_bias` terms; 50-minute chunks through `transcribeInChunks()`.
+- **Azure AI Speech** (fast transcription, `POST https://<region>.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15`,
+  `Ocp-Apim-Subscription-Key`): multipart `audio` + `definition` with diarization (up to 10
+  speakers), `azureSpeechLocales` (for example `en-IN,hi-IN`) and `azureSpeechPhrases`, or the
+  `mai-transcribe-2` model in enhanced mode; 100-minute chunks. The region is validated before it
+  becomes part of the host name. Test: `POST sts/v1.0/issueToken`.
+
+Every engine with speaker labels names speakers `Speaker 1`, `Speaker 2`, … in order of first
+appearance, and throws "No speech detected" when the service returns nothing.
+
 ### 5.2 Stage 2: Notes generation (`electron/services/notes.ts` + `electron/providers/llm/*`)
 
 `generateNotes(transcript, config, { meetingTitle, onPreview })` resolves the primary target from
@@ -624,9 +686,9 @@ read). The controller checks that the recording is not silent and then calls the
 `provider.generate()` and parses the result (`services/notes-normalize.ts`: fence stripping,
 `normalizeNotes`, JSON fallback). Providers only return raw text.
 
-All three providers stream their answer, passing each text delta to `generate()`'s `onText`
-callback (Claude and Groq read server-sent events with `providers/shared/sse.ts`, Gemini uses
-`generateContentStream`). While the notes are being written, `generateNotes` rebuilds a preview
+Every provider streams its answer, passing each text delta to `generate()`'s `onText`
+callback (Claude and the OpenAI-compatible providers read server-sent events with
+`providers/shared/sse.ts`, Ollama reads its NDJSON stream, Gemini uses `generateContentStream`). While the notes are being written, `generateNotes` rebuilds a preview
 from the text so far at most every 100 ms (`buildNotesPreview`: incomplete JSON is completed by
 `partial-json` and run through `normalizeNotes`; Markdown is passed through) and
 `generateAndStampNotes` sends it to the renderer as `notes:preview`
@@ -673,7 +735,27 @@ wrote. Without one, the session takes the LLM's title.
   `max_tokens` (128K for 5.x/4.6/4.7), skips `thinking` blocks while streaming, omits deprecated
   `temperature` for 4.x/5.x, and passes `output_config.effort` (`claudeEffort`) when configured.
   Retired IDs (such as `claude-sonnet-4-5`) remap via `_deprecatedModels`.
-- All three allow a custom model ID.
+- **OpenAI** (`llm/openai.ts`, `api.openai.com/v1`, key shared with OpenAI STT): GPT-6.x models
+  with `max_completion_tokens`, no `temperature` for reasoning models, and `openaiReasoningEffort`.
+- **xAI Grok** (`api.x.ai/v1`), **Mistral AI** (`api.mistral.ai/v1`, key shared with Voxtral;
+  content arrays are flattened to their text parts), **DeepSeek** (`api.deepseek.com`),
+  **Qwen** (Alibaba Cloud Model Studio `compatible-mode/v1`, `qwenRegion` Singapore / US /
+  Beijing; thinking is turned off in JSON mode), **Kimi** (`api.moonshot.ai/v1` or `.cn`),
+  **GLM** (`api.z.ai/api/paas/v4` or `open.bigmodel.cn`, `zaiThinking`) and **MiniMax**
+  (`api.minimax.io/v1` or `api.minimaxi.com/v1`, `<think>` output stripped): each a spec on
+  `createOpenAICompatibleLLM()` with its curated models and, where the API has one, a
+  reasoning-effort or thinking option.
+- **OpenRouter** (`openrouter.ai/api/v1`, sends `HTTP-Referer` and `X-Title: MeetMind`),
+  **Together AI** (`api.together.ai/v1`) and **Fireworks AI** (`api.fireworks.ai/inference/v1`):
+  model hubs on the same factory, each with `listModels()` (OpenRouter's labels show the price).
+- **Ollama** (`llm/ollama.ts`, `ollamaBaseUrl`, default `http://localhost:11434`, no key): the
+  native `/api/chat` NDJSON stream rather than `/v1`, so `options.num_ctx` (`ollamaContextSize`,
+  default 32K) stops long transcripts being cut off; `format: 'json'` in JSON mode; the test and
+  `listModels()` read `/api/tags`.
+- **LM Studio** (`lmstudioBaseUrl`, default `http://localhost:1234/v1`) and **Custom**
+  (`customLlmBaseUrl` + optional `customLlmApiKey`, for vLLM, LiteLLM, Azure OpenAI v1 and other
+  OpenAI-compatible servers): `customModelOnly`, so the user types or loads the model ID.
+- Every provider allows a custom model ID.
 
 Two output modes, controlled by `noteOutputMode` (the model is asked for JSON or Markdown):
 
@@ -741,7 +823,7 @@ in-progress recording indefinitely.
 ### 6.2 Settings (`electron/utils/config.ts`)
 
 Wraps `electron-store` (itself backed by a JSON file in `userData`) with a typed schema covering:
-API keys (`googleApiKey`, `geminiApiKey`, `claudeApiKey`, `assemblyAiApiKey`, `sarvamApiKey`, `groqApiKey`,
+API keys (`googleApiKey`, `geminiApiKey`, `claudeApiKey`, `assemblyAiApiKey`, `sarvamApiKey`, `groqApiKey`, `openaiApiKey`, `deepgramApiKey`, `openrouterApiKey` and the other providers' keys, local server URLs such as `ollamaBaseUrl`,
 Notion; the provider ones are generated from the provider
 registries), service and model selection (`sttService`, `sttModels`, `llmProvider`,
 `llmModels`, `llmFallback`), audio device selection (Windows FFmpeg fallback:
@@ -974,6 +1056,13 @@ PDF is controlled by `pdfIncludeTranscript` (default off).
 | Groq | Notes generation (GPT-OSS, Qwen, Llama) and Whisper transcription | API key (one key for both) | `electron/providers/llm/groq.ts`, `electron/providers/stt/groq.ts` (REST via `fetch`) |
 | AssemblyAI | Transcription (`assemblyai-stt-3-7`, `universal-3-5-pro`, `universal-2`) | API key | `electron/providers/stt/assemblyai.ts` (`assemblyai` SDK + REST) |
 | Sarvam AI | Transcription, `saaras:v4` / `saaras:v3` models for English/Indic code-switching | API key | `electron/providers/stt/sarvam.ts` (REST) |
+| OpenAI | Notes generation and transcription (`api.openai.com`) | API key (one key for both) | `electron/providers/llm/openai.ts`, `electron/providers/stt/openai.ts` |
+| Mistral AI | Notes generation and Voxtral transcription (`api.mistral.ai`) | API key (one key for both) | `electron/providers/llm/mistral.ts`, `electron/providers/stt/voxtral.ts` |
+| xAI, DeepSeek, Alibaba Cloud Model Studio (Qwen), Moonshot AI (Kimi), Z.ai / Zhipu (GLM), MiniMax | Notes generation | API key | `electron/providers/llm/{xai,deepseek,qwen,kimi,glm,minimax}.ts` |
+| OpenRouter, Together AI, Fireworks AI | Notes generation through hosted open and closed models | API key | `electron/providers/llm/{openrouter,together,fireworks}.ts` |
+| Ollama, LM Studio, custom OpenAI-compatible servers | Notes generation on a server the user runs (local by default) | none, or an optional key for custom | `electron/providers/llm/{ollama,lmstudio,custom}.ts` |
+| Deepgram, ElevenLabs, Speechmatics, Gladia, Rev.ai | Transcription with speaker labels | API key | `electron/providers/stt/{deepgram,elevenlabs,speechmatics,gladia,revai}.ts` |
+| Azure AI Speech | Transcription (fast transcription API) | Speech resource key + region | `electron/providers/stt/azure.ts` |
 | Notion API | Optional notes sync (Stage 3) | Internal integration token | `electron/services/notion.ts` (`@notionhq/client`) |
 | Google Calendar API | Optional upcoming meetings and reminders (Google accounts) | OAuth2 (user-supplied client ID/secret) | `electron/calendar/google.ts` (`@googleapis/calendar`, `google-auth-library`) |
 | ICS calendar feeds | Optional upcoming meetings and reminders (Google, Outlook, Apple, Proton…) | The private subscription URL itself | `electron/calendar/ics.ts` (`fetch`), parsed by `ical.js` |
