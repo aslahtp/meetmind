@@ -10,12 +10,12 @@ Chronological log of notable changes to the project. Newest first. This is a hum
 
 ### Added
 
-- Settings › Notes opens with a "Suggested" row of free picks: OpenRouter Free and the Gemini free tier, each choosing its provider and model in one click.
+- Settings › Transcription and Settings › Notes open with a "Suggested" row of free picks (AssemblyAI and Groq Whisper; OpenRouter Free and the Gemini free tier), each choosing its provider and model in one click.
 - OpenRouter offers its free models router (`openrouter/free`), which picks a free model for each request.
 
 ### Changed
 
-- New installs start on OpenRouter Free for notes instead of Gemini; existing installs keep their provider and models.
+- New installs start on AssemblyAI for transcription instead of Google Cloud, and on OpenRouter Free for notes instead of Gemini; existing installs keep their choices.
 
 ## [4.21.0] - 2026-12-10
 

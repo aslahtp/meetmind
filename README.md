@@ -125,11 +125,11 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
 ### Windows app
 
 1. Download `MeetMind-Setup-x.y.z.exe` from the [latest GitHub release](https://github.com/aslahtp/meetmind/releases/latest) and run it.
-2. Open MeetMind → **Settings → Transcription** and pick a speech-to-text engine:
-   - **AssemblyAI** (recommended): paste your AssemblyAI API key.
+2. Open MeetMind → **Settings → Transcription** and pick a speech-to-text engine. Two free picks are suggested at the top:
+   - **AssemblyAI** (the default; free hours when you sign up, labels speakers): paste your AssemblyAI API key.
    - **Google Cloud Speech-to-Text**: enter your Google Cloud API key and project ID (see [GCS setup](docs/GCS-SETUP.md) for long recordings).
    - **Sarvam AI**: paste your Sarvam AI API key (best for meetings that mix English with Indic languages).
-   - **Groq Whisper**: paste your Groq API key ([get one in the Groq console](https://console.groq.com/keys)). Fast and cheap, but no speaker labels.
+   - **Groq Whisper** (suggested; ongoing free tier): paste your Groq API key ([get one in the Groq console](https://console.groq.com/keys)). Fast and free, but no speaker labels.
    - **Deepgram**, **OpenAI**, **ElevenLabs Scribe**, **Speechmatics**, **Gladia**, **Rev.ai**, **Mistral Voxtral** or **Azure AI Speech**: paste that service's API key (Azure also needs your Speech resource's region).
 
    Each engine has a model picker below its key.

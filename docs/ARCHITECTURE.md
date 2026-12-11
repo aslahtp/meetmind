@@ -579,8 +579,8 @@ To add an engine see [`ADDING_PROVIDERS.md`](ADDING_PROVIDERS.md).
 
 ### 5.1 Stage 1: Transcription (`electron/services/transcription.ts` + `electron/providers/stt/*`)
 
-The engine is selected by the `sttService` setting: `google` (default), `azure`, `openai`,
-`voxtral`, `assemblyai`, `deepgram`, `elevenlabs`, `speechmatics`, `gladia`, `revai`, `sarvam`
+The engine is selected by the `sttService` setting: `google`, `azure`, `openai`,
+`voxtral`, `assemblyai` (default for new installs; Google Cloud before 4.22.0), `deepgram`, `elevenlabs`, `speechmatics`, `gladia`, `revai`, `sarvam`
 or `groq`. The model comes from `sttModels[<engine>]` (curated list per engine, validated on
 read). The controller checks that the recording is not silent and then calls the provider.
 
@@ -831,8 +831,9 @@ Wraps `electron-store` (itself backed by a JSON file in `userData`) with a typed
 API keys (`googleApiKey`, `geminiApiKey`, `claudeApiKey`, `assemblyAiApiKey`, `sarvamApiKey`, `groqApiKey`, `openaiApiKey`, `deepgramApiKey`, `openrouterApiKey` and the other providers' keys, local server URLs such as `ollamaBaseUrl`,
 Notion; the provider ones are generated from the provider
 registries), service and model selection (`sttService`, `sttModels`, `llmProvider`,
-`llmModels`, `llmFallback`; a new install starts on `openrouter` + `openrouter/free`, while
-older installs keep the values electron-store wrote at their first launch, Gemini before 4.22.0), audio device selection (Windows FFmpeg fallback:
+`llmModels`, `llmFallback`; a new install starts on `assemblyai` + `assemblyai-stt-3-7` and
+`openrouter` + `openrouter/free` (`DEFAULT_STT`/`DEFAULT_LLM`), while older installs keep the values
+electron-store wrote at their first launch, Google Cloud STT and Gemini before 4.22.0), audio device selection (Windows FFmpeg fallback:
 `systemAudioDevice`, `micDevice`; the Linux fallback always uses the default output and input; macOS system-audio capture strategy: `macCaptureStrategy`,
 `screen`/`frame`/`picker`, default `screen`), diarization parameters
 (`enableDiarization`, `minSpeakers`, `maxSpeakers`), output preferences (`noteOutputMode`,
