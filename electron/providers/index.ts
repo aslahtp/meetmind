@@ -43,10 +43,13 @@ import customLlm from './llm/custom';
  */
 const DEFAULT_LLM = { provider: 'openrouter', model: 'openrouter/free' } as const;
 
-const sttRegistry: Registry<STTProvider> = createRegistry<STTProvider>('stt', ['transcribe', 'test']);
+/** Speech-to-text engine and model a new install starts on (AssemblyAI, a Suggested pick); likewise kept by existing installs. */
+const DEFAULT_STT = { provider: 'assemblyai', model: 'assemblyai-stt-3-7' } as const;
+
+const sttRegistry: Registry<STTProvider> = createRegistry<STTProvider>('stt', ['transcribe', 'test'], { defaultId: DEFAULT_STT.provider });
 const llmRegistry: Registry<LLMProvider> = createRegistry<LLMProvider>('llm', ['generate', 'test'], { defaultId: DEFAULT_LLM.provider });
 
-// The first one is the default for a new install (Google Cloud).
+// Settings lists them in this order; a new install starts on DEFAULT_STT.
 [
   google, azureStt, openaiStt, voxtral,
   assemblyai, deepgram, elevenlabs, speechmatics, gladia, revai,
@@ -95,4 +98,4 @@ function deprecatedModelMaps(): { stt: Record<string, Record<string, string>>; l
   return { stt, llm };
 }
 
-export { DEFAULT_LLM, sttRegistry, llmRegistry, registries, describeProviders, providerConfigKeys, deprecatedModelMaps };
+export { DEFAULT_LLM, DEFAULT_STT, sttRegistry, llmRegistry, registries, describeProviders, providerConfigKeys, deprecatedModelMaps };

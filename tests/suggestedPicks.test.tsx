@@ -11,7 +11,7 @@ vi.mock('../renderer/components/settings/providers/providerIcons', () => ({
   providerIcon: () => function Icon() { return null; },
 }));
 
-const llm = describeProviders().llm;
+const { llm, stt } = describeProviders();
 
 const fake = (id: string, models: ProviderDescriptor['models'], extra: Partial<ProviderDescriptor> = {}): ProviderDescriptor => ({
   id,
@@ -27,6 +27,13 @@ describe('suggestedPicks', () => {
     expect(suggestedPicks(llm).map((p) => [p.id, p.name, p.badge])).toEqual([
       ['openrouter:openrouter/free', 'OpenRouter Free', 'Free'],
       ['gemini:gemini-4-hydrogen', 'Gemini free tier', 'Free'],
+    ]);
+  });
+
+  it('lists the transcription picks in order: AssemblyAI, then Groq Whisper', () => {
+    expect(suggestedPicks(stt).map((p) => [p.id, p.name, p.badge])).toEqual([
+      ['assemblyai:assemblyai-stt-3-7', 'AssemblyAI', 'Free hours'],
+      ['groq:whisper-large-v3-turbo', 'Groq Whisper', 'Free'],
     ]);
   });
 
@@ -79,6 +86,14 @@ describe('SuggestedPicks rendering', () => {
     expect(html).toMatch(/aria-pressed="true" data-suggested="gemini:gemini-4-hydrogen"/);
     expect(html.match(/Key set/g)).toHaveLength(1);
     expect(html.match(/No key/g)).toHaveLength(1);
+  });
+
+  it('renders the transcription picks with AssemblyAI active on its default model', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(SuggestedPicks, { picks: suggestedPicks(stt), providerId: 'assemblyai', models: {}, values: {}, onPick: () => {} }),
+    );
+    expect(html).toMatch(/aria-pressed="true" data-suggested="assemblyai:assemblyai-stt-3-7"/);
+    expect(html).toMatch(/aria-pressed="false" data-suggested="groq:whisper-large-v3-turbo"/);
   });
 
   it('renders nothing without picks', () => {

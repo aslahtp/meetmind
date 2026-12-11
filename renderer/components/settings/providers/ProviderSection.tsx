@@ -214,7 +214,7 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
   const ProviderIcon = providerIcon(provider.icon);
   const link = provider.credentials.find((f) => f.link)?.link;
 
-  const picks = kind === 'llm' ? suggestedPicks(providers.llm) : [];
+  const picks = suggestedPicks(providers[kind]);
 
   /** A Suggested pick chooses its provider and that provider's model together. */
   const pickSuggested = (pick: SuggestedPick) => {
@@ -262,15 +262,13 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
         icon={<PickerIcon size={20} strokeWidth={1.75} className="text-ink" />}
       >
         <div className="space-y-32">
-          {kind === 'llm' && (
-            <SuggestedPicks
-              picks={picks}
-              providerId={provider.id}
-              models={models}
-              values={form}
-              onPick={pickSuggested}
-            />
-          )}
+          <SuggestedPicks
+            picks={picks}
+            providerId={provider.id}
+            models={models}
+            values={form}
+            onPick={pickSuggested}
+          />
           <RadioCardGroup
             label={k.pickerTitle}
             options={groups.flatMap((g) => g.providers)}
