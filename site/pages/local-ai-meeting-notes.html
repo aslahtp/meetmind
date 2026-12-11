@@ -1,0 +1,199 @@
+<!--
+{
+  "slug": "local-ai-meeting-notes",
+  "order": 3,
+  "title": "Local AI Meeting Notes With Ollama & LM Studio | MeetMind",
+  "description": "Write meeting notes with a local AI model. MeetMind sends the transcript to Ollama, LM Studio or your own server instead of a cloud AI. Free, open source.",
+  "crumb": "Local AI meeting notes",
+  "label": "Local AI meeting notes",
+  "summary": "Notes from Ollama, LM Studio or a server you host."
+}
+-->
+    <section class="hero center">
+      <div class="wrap">
+        <span class="badge"><span class="dot" aria-hidden="true"></span><span class="label">Ollama · LM Studio ·
+            Self-hosted</span></span>
+        <h1 class="display">Local AI meeting notes, <span class="mark">written on your own computer</span></h1>
+        <p class="sub">MeetMind can hand the transcript to a model running on your computer or on a server you control,
+          so no AI company reads what was said. It's free and open source for Windows, macOS and Linux.</p>
+        <div class="chips">
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-ollama" />
+            </svg>Ollama</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-lmstudio" />
+            </svg>LM Studio</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-custom" />
+            </svg>vLLM, llama.cpp, LocalAI and more</span>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href="/meetmind/#download"><svg class="icon" aria-hidden="true">
+              <use href="#i-download" />
+            </svg>Download MeetMind free</a>
+          <a class="btn btn-ghost" href="#ollama">Set up Ollama</a>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Guide">
+      <div class="wrap prose">
+        <div class="note">
+          <span class="eyebrow">Short answer</span>
+          <p>In Settings › Notes, choose Ollama, LM Studio or Custom (OpenAI-compatible). MeetMind then sends the
+            transcript to that server, which by default runs on your own computer, and the model there writes the
+            summary, decisions and action items. Transcription still uses the cloud speech-to-text engine you choose.
+            To keep a meeting entirely on your computer, paste its transcript instead of recording it.</p>
+        </div>
+
+        <h2 id="where">What stays on your computer</h2>
+        <div class="table-wrap" role="region" aria-label="Where each step runs with a local notes model">
+          <table>
+            <thead>
+              <tr>
+                <td></td>
+                <th scope="col">Where it runs</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Recording</th>
+                <td class="us" data-label="Where it runs">Your computer: system audio and microphone, saved locally</td>
+              </tr>
+              <tr>
+                <th scope="row">Transcription</th>
+                <td data-label="Where it runs">The cloud speech-to-text engine you choose (AssemblyAI, Deepgram, Groq
+                  Whisper and others), with your own key</td>
+              </tr>
+              <tr>
+                <th scope="row">Meeting notes</th>
+                <td class="us" data-label="Where it runs">Your computer with Ollama or LM Studio, or a server you
+                  host</td>
+              </tr>
+              <tr>
+                <th scope="row">Storage</th>
+                <td class="us" data-label="Where it runs">A local SQLite database; no MeetMind account or server</td>
+              </tr>
+              <tr>
+                <th scope="row">A pasted transcript</th>
+                <td class="us" data-label="Where it runs">Entirely on your computer: no speech-to-text step, and the
+                  notes come from your local model</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Two settings can still send a meeting elsewhere: a <strong>notes fallback</strong> (off by default; if you add
+          one, make it another local model) and <strong>Notion sync</strong>, which only runs if you connect a Notion
+          token and page.</p>
+
+        <h2 id="ollama">Set up Ollama</h2>
+        <ol>
+          <li>Install <a href="https://ollama.com/download">Ollama</a> and download a model, for example
+            <code>ollama pull gpt-oss:20b</code>.</li>
+          <li>In MeetMind, open Settings › Notes and choose <strong>Ollama</strong>. The server URL is already
+            <code>http://localhost:11434</code>.</li>
+          <li>Pick the model, or click <strong>Load available models</strong> to list the ones you've pulled, then
+            test the connection and save.</li>
+        </ol>
+        <p>Ollama's default context window is only a few thousand tokens, which would cut a meeting transcript short.
+          MeetMind asks Ollama for 32K tokens (about two to three hours of meeting) and lets you choose from 8K to 128K;
+          a larger window needs more memory.</p>
+        <h3>Which Ollama model?</h3>
+        <div class="table-wrap" role="region" aria-label="Ollama models MeetMind lists">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">Memory</th>
+                <th scope="col">Good for</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><code>gpt-oss:20b</code> (default)</th>
+                <td data-label="Memory">About 16 GB</td>
+                <td data-label="Good for">OpenAI's open-weight reasoning model</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>gemma4:12b</code></th>
+                <td data-label="Memory">Most 16 GB machines</td>
+                <td data-label="Good for">Google's open model with a long context</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>qwen3.6:27b</code></th>
+                <td data-label="Memory">About 24 GB</td>
+                <td data-label="Good for">Multilingual meetings</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>qwen3.5:9b</code></th>
+                <td data-label="Memory">8–16 GB</td>
+                <td data-label="Good for">Laptops</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Any other model you've pulled works too. For long meetings you'll want a capable GPU or an Apple silicon
+          Mac; on a CPU alone the notes take much longer.</p>
+
+        <h2 id="lm-studio">Set up LM Studio</h2>
+        <ol>
+          <li>Install <a href="https://lmstudio.ai/download">LM Studio</a> and download a model.</li>
+          <li>Open its Developer tab, start the server, and set the context length to at least 32K.</li>
+          <li>In MeetMind, open Settings › Notes, choose <strong>LM Studio</strong> (the server URL is already
+            <code>http://localhost:1234/v1</code>), click <strong>Load available models</strong> and pick the
+            model.</li>
+        </ol>
+
+        <h2 id="self-hosted">Use your own server: vLLM, llama.cpp, LiteLLM, LocalAI or Jan</h2>
+        <p>Choose <strong>Custom (OpenAI-compatible)</strong> in Settings › Notes to connect any server that speaks the
+          OpenAI chat-completions API. Enter its base URL (usually ending in <code>/v1</code>), add an API key if the
+          server needs one (it's sent as a Bearer token), then type the model ID or load the list from the server.</p>
+        <p>To use Ollama on another machine, such as a GPU box on your network, change MeetMind's Ollama server URL
+          to that machine's address and make sure Ollama there accepts connections from your network (it listens only
+          on <code>localhost</code> unless you set <code>OLLAMA_HOST</code>).</p>
+
+        <h2 id="offline">Is MeetMind fully offline?</h2>
+        <p>Not for recorded meetings. MeetMind doesn't include an on-device speech-to-text engine, so a recording
+          goes to the cloud engine you choose for transcription. The notes, the database and the recordings stay with
+          you.</p>
+        <p>For a meeting that never leaves your computer, transcribe it yourself with a local tool (such as a Whisper
+          build on your machine), or use a transcript from Zoom, Teams or Meet, then paste it into MeetMind with a local
+          notes model. See <a href="/meetmind/transcript-to-meeting-notes/">transcript to meeting notes</a>.</p>
+
+        <h2>Frequently asked questions</h2>
+        <div class="faq">
+          <details open>
+            <summary>Can MeetMind make meeting notes without the cloud?<span class="pm" aria-hidden="true"><svg
+                  class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>The notes, yes: with Ollama, LM Studio or your own server, the transcript goes only to that model.
+              Transcribing a recording still uses a cloud speech-to-text engine, so for a fully local meeting, paste a
+              transcript you already have.</p>
+          </details>
+          <details>
+            <summary>Does a local model cost anything?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>No API fees. Ollama, LM Studio and MeetMind are free; you only need a computer with enough memory for
+              the model.</p>
+          </details>
+          <details>
+            <summary>Which local model should I use for meeting notes?<span class="pm" aria-hidden="true"><svg
+                  class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>Start with <code>gpt-oss:20b</code> if you have about 16 GB of memory, <code>qwen3.5:9b</code> on a
+              smaller laptop, or <code>qwen3.6:27b</code> for multilingual meetings if you have about 24 GB. Larger
+              models write more detailed notes but take longer.</p>
+          </details>
+          <details>
+            <summary>Does it work on Windows, Mac and Linux?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>Yes. MeetMind, Ollama and LM Studio all run on Windows, macOS and Linux. MeetMind on macOS (14.2 or
+              later) and Linux (x64) is a beta.</p>
+          </details>
+        </div>
+      </div>
+    </section>

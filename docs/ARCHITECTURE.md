@@ -1157,7 +1157,7 @@ published less than 24 hours ago (Dependabot has its own separate 7-day cooldown
 | `renderer/assets/fonts/` and `extension/fonts/` | `DMSans-Variable.woff2` (OFL licensed, see accompanying `OFL.txt`), used identically in the app UI and the injected extension overlay so both match the design system in `DESIGN.md` |
 | `docs/brand/` | Wordmark images (light/dark) used in `README.md` |
 | `docs/screenshots/` | App screenshots (light/dark) used in `README.md` |
-| `site/` | Static marketing site: `index.html`, `404.html` (served by GitHub Pages for any missing path, so its URLs are absolute), `og.html` (Open Graph preview), `pages/` (guide pages: a shared `_layout.html` and `_page.css` plus one HTML fragment per guide, built by `scripts/build-site-pages.ts`, which also writes the sitemap), and a Google Search Console verification file, published to GitHub Pages by `.github/workflows/pages.yml` |
+| `site/` | Static marketing site: `index.html`, `404.html` (served by GitHub Pages for any missing path, so its URLs are absolute), `og.html` (Open Graph preview), `pages/` (guide pages: a shared `_layout.html` and `_page.css` plus one HTML fragment per guide, built by `scripts/build-site-pages.ts`, which also writes the sitemap), `logos.svg` (every brand mark the site uses; the build copies into each page only the symbols it references, and writes each page's FAQ structured data from its visible FAQ), and a Google Search Console verification file, published to GitHub Pages by `.github/workflows/pages.yml` |
 
 ---
 
@@ -1346,7 +1346,8 @@ All workflows share `.github/actions/setup` (pnpm from the `packageManager` fiel
   site links the newest published release (`SITE_VERSION`, read with `gh release view`), not
   `package.json`'s version, so its download links never point at installers that don't exist
   yet. `scripts/build-site-pages.ts` builds each guide in `site/pages/` into `/meetmind/<slug>/`
-  and writes `sitemap.xml`; the home page's `lastmod` is the last commit that changed
+  and writes `sitemap.xml`, fills in each page's brand marks from `site/logos.svg` and its
+  `FAQPage` structured data from its visible FAQ; the home page's `lastmod` is the last commit that changed
   `site/index.html` (a guide's, its own source), or the release date if later. `scripts/build-site-images.ts` (sharp) makes AVIF copies of the
   screenshots at 750, 1100 and 1500 px wide for the page's `<picture>` `srcset`s and shrinks
   the header wordmarks.

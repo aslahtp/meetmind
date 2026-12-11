@@ -5,7 +5,12 @@ import {
   buildJsonLd,
   buildSitemap,
   escapeHtml,
+  extractFaq,
+  finishHomePage,
+  htmlToText,
+  logoSprite,
   pageUrl,
+  parseLogoLibrary,
   parsePage,
   renderPage,
   sortPages,
@@ -113,6 +118,80 @@ describe('buildJsonLd', () => {
   });
 });
 
+describe('FAQ structured data', () => {
+  const faqHtml =
+    '<details open><summary>Is it <em>free</em>?<span class="pm" aria-hidden="true"><svg class="icon"><use href="#i-plus" /></svg></span></summary>' +
+    '<div class="answer"><p>Yes &amp; open source. See <a href="x/">the guide</a>.</p></div></details>' +
+    '<details><summary>Where?</summary>\n<p>On your PC (no server) \u203a Storage.</p></details>';
+
+  it('reads each question and answer as plain text', () => {
+    expect(extractFaq(faqHtml)).toEqual([
+      { question: 'Is it free?', answer: 'Yes & open source. See the guide.' },
+      { question: 'Where?', answer: 'On your PC (no server) \u203a Storage.' },
+    ]);
+  });
+
+  it('rejects an entry with no summary or no answer, and unknown entities', () => {
+    expect(() => extractFaq('<details><p>x</p></details>')).toThrow(/no <summary>/);
+    expect(() => extractFaq('<details><summary>Q?</summary></details>')).toThrow(/needs a question and an answer/);
+    expect(() => htmlToText('a &bogus; b')).toThrow(/Unknown HTML entity/);
+    expect(htmlToText('&#8217;&#x2019;&rsaquo;&nbsp;x')).toBe('\u2019\u2019\u203a x');
+  });
+
+  it('adds an FAQPage to a guide only when it has questions', () => {
+    const plain = JSON.parse(buildJsonLd(META, '2026-11-18')) as { '@graph': Record<string, unknown>[] };
+    expect(plain['@graph'].map((n) => n['@type'])).toEqual(['WebPage', 'BreadcrumbList']);
+    const withFaq = JSON.parse(buildJsonLd(META, '2026-11-18', extractFaq(faqHtml))) as {
+      '@graph': Array<Record<string, unknown> & { mainEntity?: Array<{ name: string; acceptedAnswer: { text: string } }> }>;
+    };
+    const faq = withFaq['@graph'][2];
+    expect(faq['@type']).toBe('FAQPage');
+    expect(faq.isPartOf).toEqual({ '@id': `${pageUrl('windows')}#webpage` });
+    expect(faq.mainEntity?.[0]).toMatchObject({ name: 'Is it free?', acceptedAnswer: { text: 'Yes & open source. See the guide.' } });
+  });
+});
+
+describe('logos', () => {
+  const library = parseLogoLibrary(
+    '<svg><!-- Sources, no notice --><!-- MIT License: keep this notice -->' +
+      '<symbol id="l-a" viewBox="0 0 24 24"><path d="M1"/></symbol>' +
+      '<symbol id="l-b" viewBox="0 0 24 24"><path d="M2"/></symbol>' +
+      '<symbol id="l-c" viewBox="0 0 24 24"><path d="M3"/></symbol></svg>',
+  );
+
+  it('reads the symbols and only the licence notice', () => {
+    expect([...library.symbols.keys()]).toEqual(['l-a', 'l-b', 'l-c']);
+    expect(library.notice).toBe('<!-- MIT License: keep this notice -->');
+    expect(() => parseLogoLibrary('<symbol id="l-a"></symbol><symbol id="l-a"></symbol>')).toThrow(/twice/);
+  });
+
+  it("copies only the marks a page uses and doesn't define itself, in library order", () => {
+    const html = '<symbol id="l-b"></symbol><use href="#l-c" /><use href="#l-a" /><use href="#l-b" /><use href="#i-plus" />';
+    const sprite = logoSprite(html, library);
+    expect(sprite.startsWith('<!-- MIT License')).toBe(true);
+    expect(sprite.indexOf('id="l-a"')).toBeLessThan(sprite.indexOf('id="l-c"'));
+    expect(sprite).not.toContain('id="l-b"');
+    expect(logoSprite('<use href="#i-plus" />', library)).toBe('');
+  });
+
+  it('fails on a mark the library lacks', () => {
+    expect(() => logoSprite('<use href="#l-nope" />', library)).toThrow(/#l-nope/);
+  });
+
+  it('finishes the home page: logos and FAQ structured data at their markers', () => {
+    const home =
+      '<head><!-- faq-jsonld: here --></head><svg><!-- logos: here --></svg><use href="#l-a" />' +
+      '<details><summary>Q?</summary><p>A.</p></details>';
+    const done = finishHomePage(home, library);
+    expect(done).toContain('<symbol id="l-a"');
+    expect(done).not.toContain('id="l-b"');
+    expect(done).toContain('"@type": "FAQPage"');
+    expect(done).toContain('"name": "Q?"');
+    expect(() => finishHomePage(home.replace('<!-- logos: here -->', ''), library)).toThrow(/logos marker/);
+    expect(() => finishHomePage('<!-- faq-jsonld: x --><!-- logos: x -->', library)).toThrow(/no FAQ/);
+  });
+});
+
 describe('helpers', () => {
   it('escapes HTML', () => {
     expect(escapeHtml(`<a href="x">Tom & Jerry's</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&#39;s&lt;/a&gt;');
@@ -155,6 +234,22 @@ describe('site/pages', () => {
   it('is linked from the home page', () => {
     const home = fs.readFileSync(path.join(__dirname, '..', 'site', 'index.html'), 'utf8');
     expect(unlinkedFromHome(home, pages)).toEqual([]);
+  });
+
+  it('renders with the real layout and logos, with FAQ data matching each visible FAQ', () => {
+    const root = path.join(__dirname, '..', 'site');
+    const layout = fs.readFileSync(path.join(dir, '_layout.html'), 'utf8');
+    const library = parseLogoLibrary(fs.readFileSync(path.join(root, 'logos.svg'), 'utf8'));
+    for (const page of pages) {
+      const html = renderPage(layout, '', page, pages, '2026-12-11', library);
+      expect(html, page.slug).not.toMatch(/\{\{\w+\}\}/);
+      const faq = extractFaq(page.content);
+      expect(faq.length, `${page.slug} has an FAQ`).toBeGreaterThan(0);
+      expect(html).toContain(JSON.stringify(faq[0].question));
+    }
+    const home = finishHomePage(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), library);
+    expect(home).toContain('"@type": "FAQPage"');
+    expect(home).toContain('<symbol id="l-ollama"');
   });
 
   it('only links to guides that exist', () => {

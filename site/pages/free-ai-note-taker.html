@@ -1,0 +1,174 @@
+<!--
+{
+  "slug": "free-ai-note-taker",
+  "order": 2,
+  "title": "Free AI Note Taker for Zoom, Meet & Teams, No Bot | MeetMind",
+  "description": "MeetMind is a free, open-source AI note taker. Pair it with free tiers from AssemblyAI, Groq, OpenRouter or Gemini, or a local model, and pay nothing.",
+  "crumb": "Free AI note taker",
+  "label": "Free AI note taker",
+  "summary": "Run MeetMind at $0 with free tiers or a local model."
+}
+-->
+    <section class="hero center">
+      <div class="wrap">
+        <span class="badge"><span class="dot" aria-hidden="true"></span><span class="label">$0 · Open source</span></span>
+        <h1 class="display">A free AI note taker, <span class="mark">with no bot and no subscription</span></h1>
+        <p class="sub">MeetMind records Zoom, Google Meet, Teams or any call on your computer and writes the minutes. The
+          app is free, and Settings suggests free speech-to-text and AI services to pair it with.</p>
+        <div class="logos" aria-hidden="true"><svg class="logo">
+            <use href="#l-assemblyai" />
+          </svg><svg class="logo">
+            <use href="#l-groq" />
+          </svg><svg class="logo">
+            <use href="#l-openrouter" />
+          </svg><svg class="logo">
+            <use href="#l-gemini" />
+          </svg><svg class="logo">
+            <use href="#l-ollama" />
+          </svg><svg class="logo">
+            <use href="#l-lmstudio" />
+          </svg></div>
+        <div class="actions">
+          <a class="btn btn-primary" href="/meetmind/#download"><svg class="icon" aria-hidden="true">
+              <use href="#i-download" />
+            </svg>Download MeetMind free</a>
+          <a class="btn btn-ghost" href="#setup">Set it up for free</a>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Guide">
+      <div class="wrap prose">
+        <div class="note">
+          <span class="eyebrow">Short answer</span>
+          <p>MeetMind itself costs nothing: it's open source under the GPL-3.0 license, with no subscription, seat
+            price or meeting cap. It uses two AI services you choose, one for the transcript and one for the notes, and
+            both can be free: AssemblyAI (free hours when you sign up) or Groq Whisper for transcription, and OpenRouter
+            Free, the Gemini free tier or a local Ollama model for notes.</p>
+        </div>
+
+        <h2 id="picks">The free picks MeetMind suggests</h2>
+        <p>Settings › Transcription and Settings › Notes open with a <strong>Suggested</strong> row that picks the
+          provider and model in one click. A new install already starts on AssemblyAI and OpenRouter Free.</p>
+        <div class="table-wrap" role="region" aria-label="Free services MeetMind suggests">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Pick</th>
+                <th scope="col">What's free</th>
+                <th scope="col">The catch</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-assemblyai" />
+                    </svg>AssemblyAI</span><span class="small">Transcription</span></th>
+                <td data-label="What's free">Free hours when you sign up</td>
+                <td data-label="The catch">Pay per hour once they're used up</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-groq" />
+                    </svg>Groq Whisper</span><span class="small">Transcription</span></th>
+                <td data-label="What's free">An ongoing free tier</td>
+                <td data-label="The catch">Rate-limited, and no speaker labels: every line is "Speaker 1"</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-openrouter" />
+                    </svg>OpenRouter Free</span><span class="small">Notes</span></th>
+                <td data-label="What's free">A free model picked for you each time; no card needed</td>
+                <td data-label="The catch">Rate-limited, the model varies, and some free providers log prompts</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-gemini" />
+                    </svg>Gemini free tier</span><span class="small">Notes</span></th>
+                <td data-label="What's free">A free Google AI Studio key; no card needed</td>
+                <td data-label="The catch">Daily limits, and Google may use free-tier prompts to improve its products</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-ollama" />
+                    </svg>Ollama or LM Studio</span><span class="small">Notes</span></th>
+                <td data-label="What's free">Everything: the model runs on your computer</td>
+                <td data-label="The catch">Needs a capable machine, about 16 GB of memory for GPT-OSS 20B</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="setup">How to set it up for free</h2>
+        <ol>
+          <li><a href="/meetmind/#download">Download MeetMind</a> for Windows, macOS or Linux and install it.</li>
+          <li>Open Settings › Transcription, click <strong>AssemblyAI</strong> or <strong>Groq Whisper</strong> under
+            Suggested, and paste the API key from that provider's dashboard.</li>
+          <li>Open Settings › Notes, click <strong>OpenRouter Free</strong> or <strong>Gemini free tier</strong>, and paste
+            that key. To skip a key, choose Ollama and a model you've pulled instead.</li>
+          <li>Join a call and press Record, or on Windows and Linux accept the prompt MeetMind shows when it detects a
+            Google Meet, Zoom or Teams call. When you stop, the transcript and notes follow.</li>
+        </ol>
+        <p><strong>One key for both steps:</strong> a single free Groq key covers Groq Whisper transcription and Groq
+          notes (GPT-OSS 120B). Free-tier limits can reject a very long transcript, so add a fallback provider in
+          Settings for long meetings.</p>
+
+        <h2 id="more">Other free allowances</h2>
+        <p>Several other providers in MeetMind start with a free allowance, as listed in Settings when this page was
+          written. Providers change these, so check before relying on one.</p>
+        <ul>
+          <li><strong>Transcription:</strong> Google Cloud Speech-to-Text (60 minutes a month), Azure AI Speech (5 hours a
+            month on the F0 tier), Deepgram ($200 credit), and free monthly minutes or hours from ElevenLabs Scribe,
+            Speechmatics and Gladia.</li>
+          <li><strong>Notes:</strong> Mistral AI's free experiment tier and a free quota for new Qwen (Alibaba Cloud)
+            accounts.</li>
+        </ul>
+        <p>All 29 services are compared on the <a href="/meetmind/ai-providers/">AI providers page</a>.</p>
+
+        <h2>Free tiers and privacy</h2>
+        <p>Free AI tiers are paid for in other ways: Google may use Gemini free-tier prompts to improve its products,
+          and some of OpenRouter's free providers log prompts. For confidential meetings, use a paid tier or write the
+          notes with a <a href="/meetmind/local-ai-meeting-notes/">local model</a>, which keeps the transcript on your
+          computer at no cost.</p>
+
+        <h2>Compared with hosted note takers' free plans</h2>
+        <p>Hosted note takers such as Otter.ai and Fireflies.ai have limited free plans, then charge a monthly
+          subscription per seat, and usually send a bot into your calls. MeetMind's only limits are those of the AI services you pick, nothing joins the call,
+          and the recordings and notes stay on your computer. See the <a href="/meetmind/otter-ai-alternative/">full
+            comparison with Otter.ai and Fireflies.ai</a>.</p>
+
+        <h2>Frequently asked questions</h2>
+        <div class="faq">
+          <details open>
+            <summary>Is MeetMind really free?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>Yes. The app is free and open source with no paid plan. The only possible costs are the speech-to-text
+              and AI services you connect, and the free picks above cover moderate use.</p>
+          </details>
+          <details>
+            <summary>Which free AI note taker works with Zoom, Google Meet and Teams?<span class="pm"
+                aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>MeetMind records any call your computer plays, so it works with Zoom, Google Meet, Microsoft Teams,
+              Slack, Discord and Webex without a bot or a paid plan from the meeting app. Guides: <a
+                href="/meetmind/zoom-meeting-notes/">Zoom</a>, <a href="/meetmind/google-meet-notes/">Google Meet</a>,
+              <a href="/meetmind/microsoft-teams-recorder/">Microsoft Teams</a>.</p>
+          </details>
+          <details>
+            <summary>Do I need a credit card?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>Not for MeetMind, OpenRouter Free or the Gemini free tier. Check the sign-up page of any other provider
+              you choose.</p>
+          </details>
+          <details>
+            <summary>Is there a limit on meetings or minutes?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>Not from MeetMind. Free AI tiers have their own rate or usage limits, and a local model has none.</p>
+          </details>
+        </div>
+      </div>
+    </section>

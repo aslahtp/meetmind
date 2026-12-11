@@ -1,0 +1,310 @@
+<!--
+{
+  "slug": "ai-providers",
+  "order": 4,
+  "title": "AI & Speech-to-Text Providers for Meeting Notes | MeetMind",
+  "description": "Compare the 12 speech-to-text engines and 17 AI providers MeetMind supports: speaker labels, languages, free tiers and local models like Ollama.",
+  "crumb": "AI providers",
+  "label": "AI & speech-to-text providers",
+  "summary": "All 29 engines compared: speaker labels, languages and free tiers."
+}
+-->
+    <section class="hero center">
+      <div class="wrap">
+        <span class="badge"><span class="dot" aria-hidden="true"></span><span class="label">29 engines · Your own keys</span></span>
+        <h1 class="display">Every AI and speech-to-text provider <span class="mark">MeetMind supports</span></h1>
+        <p class="sub">MeetMind sends each recording to the speech-to-text engine you choose and the transcript to the AI
+          model you choose: 12 transcription engines and 17 notes providers, from free tiers to models on your own
+          computer.</p>
+        <div class="logos" aria-hidden="true"><svg class="logo" aria-hidden="true"><use href="#l-gcloud" /></svg><svg class="logo" aria-hidden="true"><use href="#l-azure" /></svg><svg class="logo" aria-hidden="true"><use href="#l-openai" /></svg><svg class="logo" aria-hidden="true"><use href="#l-mistral" /></svg><svg class="logo" aria-hidden="true"><use href="#l-assemblyai" /></svg><svg class="logo" aria-hidden="true"><use href="#l-elevenlabs" /></svg><svg class="logo" aria-hidden="true"><use href="#l-sarvam" /></svg><svg class="logo" aria-hidden="true"><use href="#l-groq" /></svg><svg class="logo" aria-hidden="true"><use href="#l-gemini" /></svg><svg class="logo" aria-hidden="true"><use href="#l-claude" /></svg><svg class="logo" aria-hidden="true"><use href="#l-xai" /></svg><svg class="logo" aria-hidden="true"><use href="#l-deepseek" /></svg><svg class="logo" aria-hidden="true"><use href="#l-qwen" /></svg><svg class="logo" aria-hidden="true"><use href="#l-kimi" /></svg><svg class="logo" aria-hidden="true"><use href="#l-zai" /></svg><svg class="logo" aria-hidden="true"><use href="#l-minimax" /></svg><svg class="logo" aria-hidden="true"><use href="#l-openrouter" /></svg><svg class="logo" aria-hidden="true"><use href="#l-together" /></svg><svg class="logo" aria-hidden="true"><use href="#l-fireworks" /></svg><svg class="logo" aria-hidden="true"><use href="#l-ollama" /></svg><svg class="logo" aria-hidden="true"><use href="#l-lmstudio" /></svg></div>
+        <div class="actions">
+          <a class="btn btn-primary" href="/meetmind/#download"><svg class="icon" aria-hidden="true">
+              <use href="#i-download" />
+            </svg>Download MeetMind free</a>
+          <a class="btn btn-ghost" href="#notes">Jump to notes providers</a>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Guide">
+      <div class="wrap prose">
+        <div class="note">
+          <span class="eyebrow">Short answer</span>
+          <p>MeetMind supports 12 speech-to-text engines (Google Cloud, Azure AI Speech, OpenAI, Mistral Voxtral,
+            AssemblyAI, Deepgram, ElevenLabs Scribe, Speechmatics, Gladia, Rev.ai, Sarvam AI and Groq Whisper) and 17
+            notes providers (Gemini, Claude, OpenAI, xAI Grok, Mistral, DeepSeek, Qwen, Kimi, GLM, MiniMax, Groq,
+            OpenRouter, Together AI, Fireworks AI, Ollama, LM Studio and any OpenAI-compatible server). You use your own
+            API key for each, pay the provider directly, and can switch in Settings at any time.</p>
+        </div>
+
+        <h2 id="free">Where to start</h2>
+        <p>Settings › Transcription and Settings › Notes open with a <strong>Suggested</strong> row of free picks that
+          choose the provider and model in one click:</p>
+        <ul>
+          <li><strong>Transcription:</strong> AssemblyAI (free hours when you sign up, then paid) or Groq Whisper (an
+            ongoing free tier, but no speaker labels).</li>
+          <li><strong>Notes:</strong> OpenRouter Free (a free model picked for you each time; rate-limited) or the
+            Gemini free tier (a free Google AI Studio key with daily limits).</li>
+        </ul>
+        <p>A new install starts on AssemblyAI and OpenRouter Free. If you'd rather keep the transcript away from AI
+          companies, write the notes with <a href="/meetmind/local-ai-meeting-notes/">Ollama, LM Studio or your own
+            server</a>. More on running it at no cost: <a href="/meetmind/free-ai-note-taker/">free AI note taker</a>.</p>
+
+        <h2 id="speech-to-text">Speech-to-text engines (12)</h2>
+        <p>The engine turns the recording into a transcript. All but Groq Whisper label who is speaking (OpenAI only
+          with its diarize model), and every engine has a model picker and a language setting.</p>
+        <div class="table-wrap" role="region" aria-label="Speech-to-text engines MeetMind supports" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Engine and models</th>
+                <th scope="col">Speaker labels</th>
+                <th scope="col">Free to start</th>
+                <th scope="col">Good to know</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-gcloud" /></svg>Google Cloud Speech-to-Text</span><span class="small">Chirp 3; also Chirp 2 and v1 Latest Long</span></th>
+                <td data-label="Speaker labels">Yes</td>
+                <td data-label="Free to start">60 minutes a month</td>
+                <td data-label="Good to know">Automatic language detection, or English paired with Hindi, Malayalam, Tamil or Telugu. Chirp 3 and Chirp 2 need a project and service account; v1 works with an API key.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-azure" /></svg>Azure AI Speech</span><span class="small">Fast transcription; MAI-Transcribe 2 (preview)</span></th>
+                <td data-label="Speaker labels">Yes</td>
+                <td data-label="Free to start">5 hours a month (F0)</td>
+                <td data-label="Good to know">Indian-English, Hindi, Malayalam, Tamil and Telugu locales; MAI-Transcribe 2 handles Hinglish.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-openai" /></svg>OpenAI</span><span class="small">GPT Transcribe; GPT-4o Transcribe Diarize</span></th>
+                <td data-label="Speaker labels">Only GPT-4o Transcribe Diarize</td>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">GPT Transcribe is OpenAI's most accurate model but has no speaker labels; the diarize model retires on February 26, 2027.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-mistral" /></svg>Mistral Voxtral</span><span class="small">Voxtral Small Transcribe 3; Voxtral Mini Transcribe 3</span></th>
+                <td data-label="Speaker labels">Yes (preview)</td>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Among the cheapest accurate options; 53 languages, including Hindi.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-assemblyai" /></svg>AssemblyAI</span><span class="small">STT 3.7</span></th>
+                <td data-label="Speaker labels">Yes</td>
+                <td data-label="Free to start">Free hours when you sign up</td>
+                <td data-label="Good to know">Code-switching across 32 languages. A Suggested pick, and what a new install starts on.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-deepgram" /></svg>Deepgram</span><span class="small">Nova-3; Nova-3 Medical</span></th>
+                <td data-label="Speaker labels">Yes</td>
+                <td data-label="Free to start">$200 credit</td>
+                <td data-label="Good to know">Nova-3 Multilingual covers 55 languages and switches mid-sentence (Hinglish and more). US or EU region.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-elevenlabs" /></svg>ElevenLabs Scribe</span><span class="small">Scribe v3; Scribe v2</span></th>
+                <td data-label="Speaker labels">Yes, up to 32 speakers</td>
+                <td data-label="Free to start">Free monthly minutes</td>
+                <td data-label="Good to know">99 languages; Scribe v3 follows a second language mixed into the conversation.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-speechmatics" /></svg>Speechmatics</span><span class="small">Melia 1; Enhanced; Standard</span></th>
+                <td data-label="Speaker labels">Yes</td>
+                <td data-label="Free to start">Free monthly hours</td>
+                <td data-label="Good to know">Accurate on accents. Melia does 55+ languages and code-switching in one pass; bilingual packs such as English–Tamil.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-gladia" /></svg>Gladia</span><span class="small">Solaria-1; Solaria-3</span></th>
+                <td data-label="Speaker labels">Yes</td>
+                <td data-label="Free to start">Free monthly hours</td>
+                <td data-label="Good to know">Solaria-1 follows speakers switching between the languages you list, including Hindi, Malayalam, Tamil and Telugu.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-revai" /></svg>Rev.ai</span><span class="small">Reverb</span></th>
+                <td data-label="Speaker labels">Yes</td>
+                <td data-label="Free to start">Free trial minutes</td>
+                <td data-label="Good to know">Trained on human-verified transcripts and very strong on English; 58+ languages, without code-switching.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-sarvam" /></svg>Sarvam AI</span><span class="small">Saaras v4</span></th>
+                <td data-label="Speaker labels">Yes</td>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Built for 22 Indian languages and English, with a code-mix mode for English–Indic speech.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-groq" /></svg>Groq Whisper</span><span class="small">Whisper Large v3 Turbo; Whisper Large v3</span></th>
+                <td data-label="Speaker labels">No</td>
+                <td data-label="Free to start">Ongoing free tier</td>
+                <td data-label="Good to know">Very fast and cheap; every line is "Speaker 1". A Suggested pick.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Free allowances are what each provider offered when this page was written and can change; check the
+          provider before you rely on one.</p>
+
+        <h3>Choosing a speech-to-text engine</h3>
+        <ul>
+          <li><strong>English mixed with Indian languages:</strong> Sarvam AI's <code>saaras:v4</code>, or AssemblyAI,
+            Deepgram Nova-3, Speechmatics Melia, Gladia Solaria-1, ElevenLabs Scribe v3 or Azure's MAI-Transcribe 2. See
+            <a href="/meetmind/english-indic-meeting-transcription/">English–Indic meeting transcription</a>.</li>
+          <li><strong>Many speakers:</strong> any engine except Groq Whisper; ElevenLabs Scribe labels up to 32.</li>
+          <li><strong>Low cost:</strong> Groq Whisper, Mistral Voxtral or Speechmatics Standard.</li>
+          <li><strong>Data region:</strong> Deepgram, Rev.ai and Speechmatics let you pick a US or EU region (Speechmatics
+            also Australia), Google Cloud's Chirp models let you pick a region, and Azure uses the region of your
+            Speech resource.</li>
+        </ul>
+
+        <h2 id="notes">Notes providers (17)</h2>
+        <p>The notes model reads the transcript and writes the summary, agenda, decisions and an action items table,
+          as Markdown or structured JSON, with a live preview while it writes. If it fails, MeetMind can retry once
+          with a fallback provider and model you choose.</p>
+        <div class="table-wrap" role="region" aria-label="AI providers MeetMind can use for notes" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Provider and models</th>
+                <th scope="col">Free to start</th>
+                <th scope="col">Good to know</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-gemini" /></svg>Google Gemini</span><span class="small">Gemini 4 Hydrogen; also Argon, Neon and Carbon</span></th>
+                <td data-label="Free to start">Free tier</td>
+                <td data-label="Good to know">1M-token context. The Gemini free tier is a Suggested pick.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-claude" /></svg>Anthropic Claude</span><span class="small">Claude Sonnet 5.5; also Fable 5.2, Opus 5.5 and Haiku 5.5</span></th>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Long-context reasoning and careful summaries.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-openai" /></svg>OpenAI</span><span class="small">GPT-6.2 Sol; also GPT-6.2 Astra, GPT-6 Luna and GPT-6.1 Terra</span></th>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Up to 1M tokens of context.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-xai" /></svg>xAI Grok</span><span class="small">Grok 4.3; also Grok 4.7 and 4.6</span></th>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Reasoning models with 500K–1M tokens of context.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-mistral" /></svg>Mistral AI</span><span class="small">Mistral Large 4; also Mistral Small 4 and Ministral 14B</span></th>
+                <td data-label="Free to start">Free experiment tier</td>
+                <td data-label="Good to know">Open-weight models from Europe.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-deepseek" /></svg>DeepSeek</span><span class="small">DeepSeek V4.1 Flash; also V4 Pro</span></th>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Very low cost, 1M-token context.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-qwen" /></svg>Qwen (Alibaba Cloud)</span><span class="small">Qwen 3.7 Plus; also Qwen 4 Max, 3.8 Max and Flash</span></th>
+                <td data-label="Free to start">Free quota for new accounts</td>
+                <td data-label="Good to know">Strong in multilingual meetings.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-kimi" /></svg>Kimi (Moonshot AI)</span><span class="small">Kimi K3.1 Pro; also K3.1 Pro Highspeed and K3</span></th>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Known for long-document work.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-zai" /></svg>GLM (Z.ai)</span><span class="small">GLM-5.4; also GLM-5.3 and GLM-5.3 Flash</span></th>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Strong reasoning at a low price.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-minimax" /></svg>MiniMax</span><span class="small">MiniMax M3.1 Flash; also M4 and M3</span></th>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">M3.1 Flash is among the cheapest capable models.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-groq" /></svg>Groq</span><span class="small">GPT-OSS 120B; also GPT-OSS 20B and Qwen 3.8 27B</span></th>
+                <td data-label="Free to start">Free tier</td>
+                <td data-label="Good to know">Extremely fast; free-tier limits can reject very long transcripts.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-openrouter" /></svg>OpenRouter</span><span class="small">Free Models Router; DeepSeek V4.1 Flash, Claude, GPT, Gemini, Kimi and hundreds more</span></th>
+                <td data-label="Free to start">Free models</td>
+                <td data-label="Good to know">One key for models from every major lab. OpenRouter Free is a Suggested pick and what a new install starts on.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-together" /></svg>Together AI</span><span class="small">DeepSeek V4.1 Flash; also Kimi K3.1 Pro, GLM-5.3 and Qwen 3.7 Max</span></th>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Hosted open-weight models.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-fireworks" /></svg>Fireworks AI</span><span class="small">DeepSeek V4.1 Flash; also GLM-5.3, GLM-5.3 Flash and Kimi K3</span></th>
+                <td data-label="Free to start">No</td>
+                <td data-label="Good to know">Hosted open-weight models.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-ollama" /></svg>Ollama</span><span class="small">GPT-OSS 20B; also Gemma 4 12B, Qwen 3.6 27B, Qwen 3.5 9B or any model you pull</span></th>
+                <td data-label="Free to start">Free, on your computer</td>
+                <td data-label="Good to know">The transcript never leaves your machine.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-lmstudio" /></svg>LM Studio</span><span class="small">Any model you download in LM Studio</span></th>
+                <td data-label="Free to start">Free, on your computer</td>
+                <td data-label="Good to know">Runs through LM Studio's local server.</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true"><use href="#l-custom" /></svg>Custom (OpenAI-compatible)</span><span class="small">Any model your server offers</span></th>
+                <td data-label="Free to start">Depends on the server</td>
+                <td data-label="Good to know">vLLM, llama.cpp, LiteLLM, LocalAI, Jan, Azure OpenAI or another hosted API.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="keys">Keys, costs and privacy</h2>
+        <ul>
+          <li><strong>Your keys, your bill.</strong> MeetMind has no account or server of its own; it calls each provider
+            directly with the key you paste into Settings, which stays on your computer.</li>
+          <li><strong>One key can cover both steps.</strong> A Groq key works for Groq Whisper transcription and Groq
+            notes.</li>
+          <li><strong>Read the free-tier terms.</strong> Google may use Gemini free-tier prompts to improve its
+            products, and some of OpenRouter's free providers log prompts. For sensitive meetings use a paid tier or a
+            local model.</li>
+        </ul>
+        <p>The logos on this page are trademarks of their owners and are shown only to identify each service. MeetMind is
+          an independent open-source project and isn't affiliated with these providers.</p>
+
+        <h2>Frequently asked questions</h2>
+        <div class="faq">
+          <details open>
+            <summary>Do I need an API key for every provider?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>No. You need one key for the speech-to-text engine you pick and one for the notes provider, or a single
+              Groq key for both. Ollama and LM Studio need no key, and a pasted transcript needs only a notes
+              provider.</p>
+          </details>
+          <details>
+            <summary>Is there a desktop app for Sarvam AI, AssemblyAI or Deepgram transcription?<span class="pm"
+                aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>Yes. MeetMind is a free desktop app for Windows, macOS and Linux that records your meetings and
+              transcribes them with Sarvam AI, AssemblyAI, Deepgram or any of the other engines on this page, using
+              your own API key. You can also import an audio or video file you already have.</p>
+          </details>
+          <details>
+            <summary>Which provider writes the best meeting notes?<span class="pm" aria-hidden="true"><svg
+                  class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>It depends on your meetings and budget. Each provider's default model in MeetMind is its balanced
+              choice for meeting notes. To compare, switch the provider or model in Settings and
+              regenerate a meeting's notes from its saved transcript. Start with a free pick, then move to a paid model if you need more detail.</p>
+          </details>
+          <details>
+            <summary>Can I use a model that isn't listed?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>Yes. Every notes provider accepts a model ID you type in, OpenRouter reaches hundreds of models with one
+              key, and the custom provider works with any server that speaks the OpenAI chat-completions API.</p>
+          </details>
+        </div>
+      </div>
+    </section>

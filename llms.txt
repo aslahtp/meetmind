@@ -30,10 +30,14 @@ Key facts:
 ## Guides
 
 - [Open-source alternative to Otter.ai and Fireflies.ai](https://aslahtp.github.io/meetmind/otter-ai-alternative/): how MeetMind compares with hosted note takers, and when a hosted one is the better choice
+- [Free AI note taker](https://aslahtp.github.io/meetmind/free-ai-note-taker/): the free speech-to-text and AI services MeetMind suggests, and their limits
+- [Local AI meeting notes](https://aslahtp.github.io/meetmind/local-ai-meeting-notes/): notes written by Ollama, LM Studio or a self-hosted OpenAI-compatible server (transcription stays in the cloud)
+- [AI and speech-to-text providers](https://aslahtp.github.io/meetmind/ai-providers/): all 12 speech-to-text engines and 17 notes providers compared
 - [Google Meet transcription and notes without a bot](https://aslahtp.github.io/meetmind/google-meet-notes/)
 - [Record and transcribe Microsoft Teams meetings](https://aslahtp.github.io/meetmind/microsoft-teams-recorder/)
 - [Zoom transcripts and AI meeting notes without a bot](https://aslahtp.github.io/meetmind/zoom-meeting-notes/)
 - [Turn a transcript or recording into meeting notes](https://aslahtp.github.io/meetmind/transcript-to-meeting-notes/): import audio or video files, or paste a transcript
+- [English–Indic meeting transcription](https://aslahtp.github.io/meetmind/english-indic-meeting-transcription/): Hinglish and other English–Indian-language meetings with Sarvam AI and other code-switching engines
 - [MeetMind for Windows](https://aslahtp.github.io/meetmind/windows/), [macOS](https://aslahtp.github.io/meetmind/mac/) and [Linux](https://aslahtp.github.io/meetmind/linux/): install, permissions, audio capture and meeting detection per system
 
 ## Optional
