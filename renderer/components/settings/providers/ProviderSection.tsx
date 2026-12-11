@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { AudioWaveform, BrainCircuit, LifeBuoy } from 'lucide-react';
-import { PasswordField, TextField, StatusDot, AvatarTile } from '../../ui/index';
+import { PasswordField, TextField } from '../../ui/index';
 import type { LucideIcon } from 'lucide-react';
 import type { CredentialField, ProviderDescriptors, ProviderKind, Outcome, ProviderTestResult } from '@shared';
 import { errorMessage } from '../../../lib/errors';
 import type { FormChange, ProviderFieldKey, SettingsForm } from '../types';
 import { SettingsGroup, KeyGuide, TestAction, RadioCardGroup, ExternalLink } from '../SettingsParts';
 import { useApp } from '../../../lib/app-context';
-import { isProviderConfigured, findProvider, selectedProvider, groupProviders, needsApiKey } from '../../../lib/providers';
+import { isProviderConfigured, findProvider, selectedProvider, groupProviders, needsApiKey, suggestedPicks, type SuggestedPick } from '../../../lib/providers';
 import { providerIcon } from './providerIcons';
 import ModelSelect, { modelMode } from './ModelSelect';
+import { ProviderCardBody, SuggestedPicks } from './ProviderCard';
 
 interface KindCopy {
   pickerTitle: string;
@@ -213,6 +214,15 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
   const ProviderIcon = providerIcon(provider.icon);
   const link = provider.credentials.find((f) => f.link)?.link;
 
+  const picks = kind === 'llm' ? suggestedPicks(providers.llm) : [];
+
+  /** A Suggested pick chooses its provider and that provider's model together. */
+  const pickSuggested = (pick: SuggestedPick) => {
+    onChange(k.providerKey, pick.provider.id);
+    onChange(k.modelsKey, { ...models, [pick.provider.id]: pick.model });
+    setResult(null);
+  };
+
   const setModel = (id: string) => {
     onChange(k.modelsKey, { ...models, [provider.id]: id });
     setResult(null);
@@ -251,41 +261,27 @@ export default function ProviderSection({ kind, form, onChange }: ProviderSectio
         description={k.pickerDescription}
         icon={<PickerIcon size={20} strokeWidth={1.75} className="text-ink" />}
       >
-        <RadioCardGroup
-          label={k.pickerTitle}
-          options={groups.flatMap((g) => g.providers)}
-          groups={groups.map((g) => ({ id: g.id, label: g.label, options: g.providers }))}
-          value={provider.id}
-          onChange={(id) => { onChange(k.providerKey, id); setResult(null); }}
-          className="space-y-32"
-          groupClassName="grid grid-cols-1 lg:grid-cols-2 gap-16"
-          renderOption={(p) => {
-            const Icon = providerIcon(p.icon);
-            const ready = isProviderConfigured(p, form);
-            const keyed = needsApiKey(p);
-            return (
-              <span className="flex items-start gap-16">
-                <AvatarTile size={40}>
-                  <Icon size={20} />
-                </AvatarTile>
-                <span className="flex-1 min-w-0 block">
-                  <span className="flex flex-wrap items-center gap-8">
-                    <span className="text-body-sm font-medium text-ink">{p.name}</span>
-                    {p.badge && <span className="pill-quiet">{p.badge}</span>}
-                  </span>
-                  <span className="block text-caption text-graphite mt-8">{p.description}</span>
-                  <span className="flex flex-wrap items-center gap-8 mt-8">
-                    <span className="pill">
-                      <StatusDot tone={ready ? 'ok' : 'neutral'} />
-                      {keyed ? (ready ? 'Key set' : 'No key') : (ready ? 'Local' : 'Not set')}
-                    </span>
-                    {p.pricing && <span className="text-caption text-graphite">{p.pricing}</span>}
-                  </span>
-                </span>
-              </span>
-            );
-          }}
-        />
+        <div className="space-y-32">
+          {kind === 'llm' && (
+            <SuggestedPicks
+              picks={picks}
+              providerId={provider.id}
+              models={models}
+              values={form}
+              onPick={pickSuggested}
+            />
+          )}
+          <RadioCardGroup
+            label={k.pickerTitle}
+            options={groups.flatMap((g) => g.providers)}
+            groups={groups.map((g) => ({ id: g.id, label: g.label, options: g.providers }))}
+            value={provider.id}
+            onChange={(id) => { onChange(k.providerKey, id); setResult(null); }}
+            className="space-y-32"
+            groupClassName="grid grid-cols-1 lg:grid-cols-2 gap-16"
+            renderOption={(p) => <ProviderCardBody provider={p} values={form} />}
+          />
+        </div>
       </SettingsGroup>
 
       <SettingsGroup

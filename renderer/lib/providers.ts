@@ -1,6 +1,6 @@
 // Helpers over the provider descriptors served by `providers:list` (see electron/providers).
 
-import type { ProviderDescriptor, ProviderDescriptors, ProviderKind } from '@shared';
+import type { ModelSuggestion, ProviderDescriptor, ProviderDescriptors, ProviderKind } from '@shared';
 
 type Providers = ProviderDescriptors | null | undefined;
 
@@ -121,4 +121,28 @@ export function groupProviders(providers: ProviderDescriptor[], kind: ProviderKi
 /** True when the provider takes an API key (local servers such as Ollama don't). */
 export function needsApiKey(provider: ProviderDescriptor | null | undefined): boolean {
   return !!provider?.credentials.some((f) => f.type === 'password' && f.required);
+}
+
+/** A "Suggested" pick in Settings: one provider + model chosen together with one click. */
+export interface SuggestedPick extends ModelSuggestion {
+  /** `<provider id>:<model id>`. */
+  id: string;
+  provider: ProviderDescriptor;
+  model: string;
+}
+
+/** The models providers mark `suggested`, in their `order` (registry order breaks ties). */
+export function suggestedPicks(providers: ProviderDescriptor[] | null | undefined): SuggestedPick[] {
+  const picks: SuggestedPick[] = [];
+  for (const provider of providers || []) {
+    for (const m of [...provider.models, ...(provider.olderModels || [])]) {
+      if (m.suggested) picks.push({ ...m.suggested, id: `${provider.id}:${m.id}`, provider, model: m.id });
+    }
+  }
+  return picks.sort((a, b) => a.order - b.order);
+}
+
+/** True when the pick's provider is the chosen one and its model is the one chosen for that provider. */
+export function isPickActive(pick: SuggestedPick, providerId: string | null | undefined, models: Record<string, string> | null | undefined): boolean {
+  return pick.provider.id === providerId && (models?.[pick.provider.id] || pick.provider.defaultModel) === pick.model;
 }
