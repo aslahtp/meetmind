@@ -197,7 +197,19 @@ const provider: LLMProvider = {
     { text: 'Copy the key and paste it into the Gemini API key field' },
   ],
   models: [
-    { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', badge: 'Default', description: 'Newest fast, high-intelligence daily driver with a 1M context window and tunable thinking.' },
+    {
+      id: 'gemini-4-hydrogen',
+      name: 'Gemini 4 Hydrogen',
+      badge: 'Default',
+      description: 'Newest fast, high-intelligence daily driver with a 1M context window and tunable thinking.',
+      suggested: {
+        order: 2,
+        name: 'Gemini free tier',
+        badge: 'Free',
+        description: 'Google\'s fast Gemini model with a free Google AI Studio key. No card needed; daily limits apply, and Google may use free-tier prompts to improve its products.',
+        pricing: 'Free tier, then pay-per-token',
+      },
+    },
     { id: 'gemini-4-argon', name: 'Gemini 4 Argon', badge: 'Reasoning', description: 'Efficient Gemini 4 reasoning model with faster responses and lower token spend than Carbon.' },
     { id: 'gemini-4-neon', name: 'Gemini 4 Neon', badge: 'Frontier', description: 'Frontier intelligence built for fast end-to-end completion on complex meetings.' },
     { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', badge: 'Flagship', description: "Google's strongest Gemini 4 reasoning model for deep technical and strategic discussions." },

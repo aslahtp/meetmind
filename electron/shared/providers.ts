@@ -36,6 +36,19 @@ export interface ModelOption {
   name: string;
   badge?: string;
   description?: string;
+  /** Offer this provider + model as a one-click pick in Settings' "Suggested" row. */
+  suggested?: ModelSuggestion;
+}
+
+/** A "Suggested" card in Settings: picking it selects the provider and this model together. */
+export interface ModelSuggestion {
+  /** Position in the Suggested row (lowest first). */
+  order: number;
+  /** Card title, e.g. "OpenRouter Free". */
+  name: string;
+  badge?: string;
+  description: string;
+  pricing?: string;
 }
 
 export interface GuideStep {

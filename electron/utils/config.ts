@@ -1,7 +1,7 @@
 import Store from 'electron-store';
 import type { CalendarSyncMinutes, Config, LlmFallback, ProviderConfigFields, ThemeSetting } from '../shared';
 import { DEFAULT_SYSTEM_PROMPT } from '../services/prompts';
-import { sttRegistry, llmRegistry, providerConfigKeys, deprecatedModelMaps } from '../providers';
+import { DEFAULT_LLM, sttRegistry, llmRegistry, providerConfigKeys, deprecatedModelMaps } from '../providers';
 import type { Registry } from '../providers/registry';
 import { migrateLegacyModels, migrateProviderModels } from './configMigration';
 import { LEGACY_GOOGLE_KEYS, DEFAULT_SYNC_MINUTES, migrateLegacyCalendar, sanitizeSources, normalizeSyncMinutes } from '../calendar/calendar-sources';
@@ -92,8 +92,11 @@ const schema = {
   secondaryGeminiModel: { type: 'string' },
   // Active LLM provider, per-provider model choices ({providerId: modelId}) and the
   // optional cross-provider fallback ({provider, model}; empty object = disabled).
-  llmProvider: { type: 'string', default: 'gemini' },
-  llmModels: { type: 'object', default: {} },
+  // These defaults only reach new installs: electron-store writes every schema default into the
+  // config file on first launch, so older installs already have their own values stored (Gemini
+  // before 4.22.0) and keep them.
+  llmProvider: { type: 'string', default: DEFAULT_LLM.provider },
+  llmModels: { type: 'object', default: { [DEFAULT_LLM.provider]: DEFAULT_LLM.model } },
   llmFallback: { type: 'object', default: {} },
   sttModels: { type: 'object', default: {} },
   systemAudioDevice: {
