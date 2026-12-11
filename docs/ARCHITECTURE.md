@@ -748,6 +748,11 @@ wrote. Without one, the session takes the LLM's title.
 - **OpenRouter** (`openrouter.ai/api/v1`, sends `HTTP-Referer` and `X-Title: MeetMind`),
   **Together AI** (`api.together.ai/v1`) and **Fireworks AI** (`api.fireworks.ai/inference/v1`):
   model hubs on the same factory, each with `listModels()` (OpenRouter's labels show the price).
+  OpenRouter's curated list starts with its free models router, `openrouter/free` (a free model
+  picked per request, rate-limited): it is `DEFAULT_LLM` in `providers/index.ts`, the notes
+  provider and model of a new install, and one of the two Settings "Suggested" picks with the
+  Gemini free tier (models marked `suggested` in their provider module; `suggestedPicks()` in
+  `renderer/lib/providers.ts`).
 - **Ollama** (`llm/ollama.ts`, `ollamaBaseUrl`, default `http://localhost:11434`, no key): the
   native `/api/chat` NDJSON stream rather than `/v1`, so `options.num_ctx` (`ollamaContextSize`,
   default 32K) stops long transcripts being cut off; `format: 'json'` in JSON mode; the test and
@@ -826,7 +831,8 @@ Wraps `electron-store` (itself backed by a JSON file in `userData`) with a typed
 API keys (`googleApiKey`, `geminiApiKey`, `claudeApiKey`, `assemblyAiApiKey`, `sarvamApiKey`, `groqApiKey`, `openaiApiKey`, `deepgramApiKey`, `openrouterApiKey` and the other providers' keys, local server URLs such as `ollamaBaseUrl`,
 Notion; the provider ones are generated from the provider
 registries), service and model selection (`sttService`, `sttModels`, `llmProvider`,
-`llmModels`, `llmFallback`), audio device selection (Windows FFmpeg fallback:
+`llmModels`, `llmFallback`; a new install starts on `openrouter` + `openrouter/free`, while
+older installs keep the values electron-store wrote at their first launch, Gemini before 4.22.0), audio device selection (Windows FFmpeg fallback:
 `systemAudioDevice`, `micDevice`; the Linux fallback always uses the default output and input; macOS system-audio capture strategy: `macCaptureStrategy`,
 `screen`/`frame`/`picker`, default `screen`), diarization parameters
 (`enableDiarization`, `minSpeakers`, `maxSpeakers`), output preferences (`noteOutputMode`,

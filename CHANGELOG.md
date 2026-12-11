@@ -1,10 +1,21 @@
 ---
 tags: [meta, changelog]
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 # Changelog
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
+
+## [4.22.0] - 2026-12-11
+
+### Added
+
+- Settings › Notes opens with a "Suggested" row of free picks: OpenRouter Free and the Gemini free tier, each choosing its provider and model in one click.
+- OpenRouter offers its free models router (`openrouter/free`), which picks a free model for each request.
+
+### Changed
+
+- New installs start on OpenRouter Free for notes instead of Gemini; existing installs keep their provider and models.
 
 ## [4.21.0] - 2026-12-10
 

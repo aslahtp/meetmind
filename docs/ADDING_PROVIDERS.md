@@ -7,7 +7,7 @@ Every engine is one self-describing module. The Settings screens, key checks, co
 1. **Create the module** in `electron/providers/stt/<name>.ts` (transcription) or `electron/providers/llm/<name>.ts` (note generation). A provider is a plain object typed `STTProvider` or `LLMProvider` (`electron/shared/providers.ts`) and `export default`ed, so tests can `vi.spyOn` its functions.
    - An LLM with an OpenAI-compatible `chat/completions` API is a few lines on `createOpenAICompatibleLLM()` (`providers/shared/openai-compat-llm.ts`); copy `llm/deepseek.ts` (fixed URL), `llm/kimi.ts` (region select) or `llm/custom.ts` (user-entered URL and model). Other APIs: copy `llm/claude.ts` or `llm/ollama.ts`.
    - An STT with a synchronous upload API: copy `stt/deepgram.ts` (raw body) or `stt/elevenlabs.ts` (multipart, word-level results). With a size or length limit per request: `stt/openai.ts` on `transcribeInChunks()`. A job API that you poll: `stt/speechmatics.ts` or `stt/gladia.ts` on `pollUntil()`.
-2. **Register it**: import it and add it to the list in `electron/providers/index.ts`. The first provider of each kind is the default for new installs.
+2. **Register it**: import it and add it to the list in `electron/providers/index.ts`. The first provider of each kind is the default for new installs, unless the registry names another (`createRegistry(kind, fns, { defaultId })`; notes start on `DEFAULT_LLM`, OpenRouter Free).
 3. **Type its config keys**: add every new `configKey` to `ProviderConfigFields` in `electron/shared/config.ts`.
 4. **Add an icon** (optional) in `renderer/components/settings/providers/providerIcons.ts`, keyed by the descriptor's `icon` id: a lucide icon, or a brand SVG in `assets/icons/services/` wired through `renderer/components/ProviderLogos.tsx`. Without one, a generic icon is shown.
 5. **Add a test** in `tests/newProviders.test.ts` (or `tests/providers.test.ts`) that mocks `fetch` (the contract tests already cover descriptor shape).
@@ -25,6 +25,7 @@ Shared fields (both kinds):
 | `options[]` | Optional model or transcription options (same field shape as `credentials[]`, rendered in the Model card below the picker) |
 | `guide[]` | "How to get a key" steps: `{ text, url?, hint? }` |
 | `models[]`, `defaultModel` | Current curated `{ id, name, badge, description }` list and the default ID |
+| `models[].suggested` | Optional `{ order, name, badge, description, pricing }`: offers this provider + model as a one-click card in the "Suggested" row above the notes grid (today OpenRouter Free and the Gemini free tier) |
 | `olderModels[]` | Optional previous-generation models still supported by the provider, tucked under a collapsible "Show older models" section in Settings (and an "Older" group in Fallback) |
 | `allowCustomModel` | Show a free-text model ID field. For an LLM it sits behind a Pinned / Custom toggle |
 | `customModelOnly` | No curated list (`models: []`, `defaultModel: ''`): Settings shows only the model ID field, for servers whose models the user chooses (LM Studio, custom endpoints) |
