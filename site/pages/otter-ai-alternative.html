@@ -44,7 +44,7 @@
             transcribes them with one of 12 speech-to-text engines (Google Cloud Speech-to-Text, AssemblyAI, Deepgram,
             Sarvam AI, Groq and more), and writes the notes with Google Gemini, Anthropic Claude, OpenAI, Groq or another
             of 17 AI providers, including local Ollama and LM Studio models, using your own API keys. The app costs
-            nothing; the free tiers of Gemini and Groq cover moderate use.</p>
+            nothing; OpenRouter's free models and the free tiers of Gemini and Groq cover moderate use.</p>
         </div>
 
         <h2 id="compare">MeetMind compared with hosted note takers</h2>
@@ -110,13 +110,15 @@
           <li><strong>The bot in the call.</strong> A note-taker joining as a participant is visible to everyone, and
             some hosts remove unknown participants. MeetMind adds nothing to the meeting.</li>
           <li><strong>Per-seat subscriptions.</strong> MeetMind is free. You connect your own speech-to-text and AI
-            keys, and one free Groq key is enough for both transcription and notes.</li>
+            keys, and one free Groq key is enough for both transcription and notes (see <a
+              href="/meetmind/free-ai-note-taker/">the free setup</a>).</li>
           <li><strong>Data on someone else's servers.</strong> MeetMind keeps recordings, transcripts and notes on
             your computer. Audio goes only to the speech-to-text provider you pick, and the transcript only to the
-            notes model you pick, which can run on your own computer with Ollama or LM Studio.</li>
+            notes model you pick, which can run on your own computer with Ollama or LM Studio (see <a
+              href="/meetmind/local-ai-meeting-notes/">local AI meeting notes</a>).</li>
           <li><strong>Language mix.</strong> Meetings that switch between English and Hindi, Tamil, Malayalam or
             other Indic languages mid-sentence are transcribed accurately with Sarvam AI's <code>saaras:v4</code>
-            model.</li>
+            model (see <a href="/meetmind/english-indic-meeting-transcription/">English–Indic transcription</a>).</li>
           <li><strong>Control over the notes.</strong> Choose Markdown minutes or structured JSON, edit the system
             prompt, and pick the exact model, with automatic fallback to another provider if the first one fails.</li>
         </ul>
@@ -158,8 +160,8 @@
                   <use href="#i-plus" />
                 </svg></span></summary>
             <p>Yes. The app is free and open source under the GPL-3.0 license, with no paid tier. You pay only the AI
-              providers you connect, and the Gemini and Groq free tiers and AssemblyAI's signup credit cover moderate
-              use at no cost. Notes from a local Ollama or LM Studio model have no API cost.</p>
+              providers you connect, and OpenRouter's free models, the Gemini and Groq free tiers and AssemblyAI's
+              signup credit cover moderate use at no cost. Notes from a local Ollama or LM Studio model have no API cost.</p>
           </details>
           <details>
             <summary>Does MeetMind join my Zoom, Google Meet or Teams call?<span class="pm" aria-hidden="true"><svg

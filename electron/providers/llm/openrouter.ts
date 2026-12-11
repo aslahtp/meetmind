@@ -33,10 +33,23 @@ export default createOpenAICompatibleLLM(
     ],
     guide: [
       { text: 'Go to OpenRouter', url: 'https://openrouter.ai/settings/keys' },
-      { text: 'Sign in, add credit (or use free models) and create a key' },
+      { text: 'Sign in and create a key (free models need no credit)' },
       { text: 'Paste the key, then pick a model or load the full list under Custom' },
     ],
     models: [
+      {
+        id: 'openrouter/free',
+        name: 'Free Models Router',
+        badge: 'Free',
+        description: 'Picks one of OpenRouter\'s free models for each request. No cost, but rate-limited and the model (and quality) varies.',
+        suggested: {
+          order: 1,
+          name: 'OpenRouter Free',
+          badge: 'Free',
+          description: 'A free model picked for you from OpenRouter\'s free models each time. No card needed; rate-limited, the model varies, and some free providers log prompts.',
+          pricing: 'Free, rate-limited',
+        },
+      },
       { id: 'deepseek/deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', badge: 'Default', description: 'The most-used model on OpenRouter: fast and very cheap (1M context).' },
       { id: 'z-ai/glm-5.3-flash', name: 'GLM-5.3 Flash', badge: 'Low cost', description: "Z.ai's cheap, fast model (1M context)." },
       { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', badge: 'Anthropic', description: "Anthropic's balanced model through OpenRouter." },

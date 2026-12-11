@@ -1,9 +1,9 @@
 <!--
 {
   "slug": "google-meet-notes",
-  "order": 2,
-  "title": "Google Meet Transcription & AI Notes Without a Bot | MeetMind",
-  "description": "Transcribe Google Meet calls and get AI notes with no bot in the meeting. MeetMind is free, open source and records on your own computer, on any Google plan.",
+  "order": 5,
+  "title": "Free Google Meet Transcription & AI Notes, No Bot | MeetMind",
+  "description": "Transcribe Google Meet for free and get AI notes with no bot in the call. MeetMind records on your own computer, on any Google plan, and is open source.",
   "crumb": "Google Meet",
   "label": "Google Meet notes",
   "summary": "Transcripts and minutes from Meet calls, with no bot and no Workspace upgrade."
@@ -12,7 +12,7 @@
     <section class="hero center">
       <div class="wrap">
         <span class="badge"><span class="dot" aria-hidden="true"></span><span class="label">Google Meet · Free</span></span>
-        <h1 class="display">Google Meet transcription and AI notes, <span class="mark">without a bot</span></h1>
+        <h1 class="display">Free Google Meet transcription and AI notes, <span class="mark">without a bot</span></h1>
         <p class="sub">MeetMind records the Meet call on your own computer, then writes a speaker-labelled transcript and
           minutes with decisions and action items. Nothing joins the call, and it works with any Google account.</p>
         <div class="actions">
@@ -43,7 +43,36 @@
             from. It captures the Meet tab's audio together with your microphone, so it doesn't depend on Meet's own
             recording, a paid Workspace edition or the organiser's settings. When the call ends, your chosen
             speech-to-text engine transcribes it and the AI model you choose (Gemini, Claude, OpenAI, a local Ollama
-            model and more) writes the minutes.</p>
+            model and more) writes the minutes. With the free picks in Settings, it costs nothing.</p>
+        </div>
+
+        <h2 id="free">How to transcribe Google Meet for free</h2>
+        <ol>
+          <li><a href="/meetmind/#download">Download MeetMind</a> for Windows, macOS or Linux.</li>
+          <li>In Settings › Transcription, pick <strong>AssemblyAI</strong> (free hours when you sign up) or
+            <strong>Groq Whisper</strong> (free tier, no speaker labels) from the Suggested row and paste its key.</li>
+          <li>In Settings › Notes, pick <strong>OpenRouter Free</strong> or the <strong>Gemini free tier</strong>, or a
+            local Ollama model that needs no key.</li>
+          <li>Join the Meet call and start recording in one of the ways below. When you stop, the transcript and notes
+            follow.</li>
+        </ol>
+        <div class="chips">
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-assemblyai" />
+            </svg>AssemblyAI</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-groq" />
+            </svg>Groq Whisper</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-openrouter" />
+            </svg>OpenRouter Free</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-gemini" />
+            </svg>Gemini</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-ollama" />
+            </svg>Ollama</span>
+          <a class="chip" href="/meetmind/ai-providers/">All 29 providers</a>
         </div>
 
         <h2 id="start">Three ways to start recording a Meet call</h2>
@@ -60,14 +89,21 @@
         <p>A recording started while a Meet call is detected is saved with the Google Meet platform and, when the tab
           shows it, the meeting link, so you can find the meeting later.</p>
 
-        <h2>Why not a Google Meet bot?</h2>
+        <h2 id="bot">Looking for an open-source Google Meet bot?</h2>
         <p>Many open-source and commercial note-takers for Google Meet are bots: a server runs a browser that joins the
           meeting as an extra participant and records what it hears. That works when you aren't in the call, but you
           have to host the bot (or pay someone who does), the host may have to admit it, and everyone sees it in the
           participant list.</p>
         <p>MeetMind is the other approach. It runs on your computer, needs no server, and adds no participant, at the
           cost of recording only the calls you are in. If you need recordings of meetings you don't attend, a bot is
-          the right tool; for your own calls, a local recorder is simpler and more private.</p>
+          the right tool; for your own calls, a local recorder is simpler and more private. MeetMind is open source
+          too (GPL-3.0), so you can read exactly what it does with your audio.</p>
+
+        <h2 id="without-recording">Transcribe Google Meet without Meet's recording feature</h2>
+        <p>MeetMind doesn't use Meet's record button, so nobody needs permission to turn recording on and nothing is
+          saved to the organiser's Drive. It keeps its own audio file on your computer so you can play the meeting back
+          or transcribe it again. If you'd rather not keep audio, set Settings › Storage to delete recordings after a
+          number of days; the transcript and notes stay.</p>
 
         <h2>MeetMind or Google Meet's own transcripts?</h2>
         <p>Meet's built-in transcripts, recordings and Gemini "Take notes for me" are available only on some Google
@@ -142,6 +178,22 @@
                 </svg></span></summary>
             <p>No. On Windows and Linux the desktop app detects Meet calls on its own, and on any system you can press
               Record. The extension only adds a button inside the Meet tab.</p>
+          </details>
+          <details>
+            <summary>Is this the same as Gemini in Google Meet?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>No. Gemini's "Take notes for me" is a Google Workspace feature that the organiser's plan and admin
+              control. MeetMind is a separate app on your computer; it can use Google's Gemini models for the notes
+              with your own key, including the free tier, or any of 16 other AI providers.</p>
+          </details>
+          <details>
+            <summary>Does MeetMind transcribe Google Meet in real time?<span class="pm" aria-hidden="true"><svg
+                  class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>No. It records the whole call and transcribes it when you stop, so the engine can label speakers across
+              the meeting. There are no live captions, but you can watch the notes being written.</p>
           </details>
           <details>
             <summary>Does it work on a Mac?<span class="pm" aria-hidden="true"><svg class="icon">

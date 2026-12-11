@@ -579,8 +579,8 @@ To add an engine see [`ADDING_PROVIDERS.md`](ADDING_PROVIDERS.md).
 
 ### 5.1 Stage 1: Transcription (`electron/services/transcription.ts` + `electron/providers/stt/*`)
 
-The engine is selected by the `sttService` setting: `google` (default), `azure`, `openai`,
-`voxtral`, `assemblyai`, `deepgram`, `elevenlabs`, `speechmatics`, `gladia`, `revai`, `sarvam`
+The engine is selected by the `sttService` setting: `google`, `azure`, `openai`,
+`voxtral`, `assemblyai` (default for new installs; Google Cloud before 4.22.0), `deepgram`, `elevenlabs`, `speechmatics`, `gladia`, `revai`, `sarvam`
 or `groq`. The model comes from `sttModels[<engine>]` (curated list per engine, validated on
 read). The controller checks that the recording is not silent and then calls the provider.
 
@@ -748,6 +748,11 @@ wrote. Without one, the session takes the LLM's title.
 - **OpenRouter** (`openrouter.ai/api/v1`, sends `HTTP-Referer` and `X-Title: MeetMind`),
   **Together AI** (`api.together.ai/v1`) and **Fireworks AI** (`api.fireworks.ai/inference/v1`):
   model hubs on the same factory, each with `listModels()` (OpenRouter's labels show the price).
+  OpenRouter's curated list starts with its free models router, `openrouter/free` (a free model
+  picked per request, rate-limited): it is `DEFAULT_LLM` in `providers/index.ts`, the notes
+  provider and model of a new install, and one of the two Settings "Suggested" picks with the
+  Gemini free tier (models marked `suggested` in their provider module; `suggestedPicks()` in
+  `renderer/lib/providers.ts`).
 - **Ollama** (`llm/ollama.ts`, `ollamaBaseUrl`, default `http://localhost:11434`, no key): the
   native `/api/chat` NDJSON stream rather than `/v1`, so `options.num_ctx` (`ollamaContextSize`,
   default 32K) stops long transcripts being cut off; `format: 'json'` in JSON mode; the test and
@@ -826,7 +831,9 @@ Wraps `electron-store` (itself backed by a JSON file in `userData`) with a typed
 API keys (`googleApiKey`, `geminiApiKey`, `claudeApiKey`, `assemblyAiApiKey`, `sarvamApiKey`, `groqApiKey`, `openaiApiKey`, `deepgramApiKey`, `openrouterApiKey` and the other providers' keys, local server URLs such as `ollamaBaseUrl`,
 Notion; the provider ones are generated from the provider
 registries), service and model selection (`sttService`, `sttModels`, `llmProvider`,
-`llmModels`, `llmFallback`), audio device selection (Windows FFmpeg fallback:
+`llmModels`, `llmFallback`; a new install starts on `assemblyai` + `assemblyai-stt-3-7` and
+`openrouter` + `openrouter/free` (`DEFAULT_STT`/`DEFAULT_LLM`), while older installs keep the values
+electron-store wrote at their first launch, Google Cloud STT and Gemini before 4.22.0), audio device selection (Windows FFmpeg fallback:
 `systemAudioDevice`, `micDevice`; the Linux fallback always uses the default output and input; macOS system-audio capture strategy: `macCaptureStrategy`,
 `screen`/`frame`/`picker`, default `screen`), diarization parameters
 (`enableDiarization`, `minSpeakers`, `maxSpeakers`), output preferences (`noteOutputMode`,
@@ -1150,7 +1157,7 @@ published less than 24 hours ago (Dependabot has its own separate 7-day cooldown
 | `renderer/assets/fonts/` and `extension/fonts/` | `DMSans-Variable.woff2` (OFL licensed, see accompanying `OFL.txt`), used identically in the app UI and the injected extension overlay so both match the design system in `DESIGN.md` |
 | `docs/brand/` | Wordmark images (light/dark) used in `README.md` |
 | `docs/screenshots/` | App screenshots (light/dark) used in `README.md` |
-| `site/` | Static marketing site: `index.html`, `404.html` (served by GitHub Pages for any missing path, so its URLs are absolute), `og.html` (Open Graph preview), `pages/` (guide pages: a shared `_layout.html` and `_page.css` plus one HTML fragment per guide, built by `scripts/build-site-pages.ts`, which also writes the sitemap), and a Google Search Console verification file, published to GitHub Pages by `.github/workflows/pages.yml` |
+| `site/` | Static marketing site: `index.html`, `404.html` (served by GitHub Pages for any missing path, so its URLs are absolute), `og.html` (Open Graph preview), `pages/` (guide pages: a shared `_layout.html` and `_page.css` plus one HTML fragment per guide, built by `scripts/build-site-pages.ts`, which also writes the sitemap), `logos.svg` (every brand mark the site uses; the build copies into each page only the symbols it references, and writes each page's FAQ structured data from its visible FAQ), and a Google Search Console verification file, published to GitHub Pages by `.github/workflows/pages.yml` |
 
 ---
 
@@ -1339,7 +1346,8 @@ All workflows share `.github/actions/setup` (pnpm from the `packageManager` fiel
   site links the newest published release (`SITE_VERSION`, read with `gh release view`), not
   `package.json`'s version, so its download links never point at installers that don't exist
   yet. `scripts/build-site-pages.ts` builds each guide in `site/pages/` into `/meetmind/<slug>/`
-  and writes `sitemap.xml`; the home page's `lastmod` is the last commit that changed
+  and writes `sitemap.xml`, fills in each page's brand marks from `site/logos.svg` and its
+  `FAQPage` structured data from its visible FAQ; the home page's `lastmod` is the last commit that changed
   `site/index.html` (a guide's, its own source), or the release date if later. `scripts/build-site-images.ts` (sharp) makes AVIF copies of the
   screenshots at 750, 1100 and 1500 px wide for the page's `<picture>` `srcset`s and shrinks
   the header wordmarks.

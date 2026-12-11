@@ -208,7 +208,19 @@ const provider: STTProvider = {
     { text: 'Paste it into the AssemblyAI API key field' },
   ],
   models: [
-    { id: MODEL_STT_3_7, name: 'AssemblyAI STT 3.7', badge: 'Default', description: 'Flagship model with upgraded diarization and native code-switching across 32 languages; other languages fall back to Universal-2 automatically.' },
+    {
+      id: MODEL_STT_3_7,
+      name: 'AssemblyAI STT 3.7',
+      badge: 'Default',
+      description: 'Flagship model with upgraded diarization and native code-switching across 32 languages; other languages fall back to Universal-2 automatically.',
+      suggested: {
+        order: 1,
+        name: 'AssemblyAI',
+        badge: 'Free hours',
+        description: 'Labels who is speaking and follows English mixed with Indian languages. Free hours when you sign up, then pay per hour.',
+        pricing: 'Free signup hours, then $0.37/hour',
+      },
+    },
   ],
   olderModels: [
     { id: MODEL_UNIVERSAL_3_5, name: 'Universal-3.5 Pro', badge: 'Legacy', description: 'Previous-generation code-switching model across 18 languages (AssemblyAI routes unpinned traffic to STT 3.7).' },

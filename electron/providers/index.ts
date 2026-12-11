@@ -36,17 +36,27 @@ import ollama from './llm/ollama';
 import lmstudio from './llm/lmstudio';
 import customLlm from './llm/custom';
 
-const sttRegistry: Registry<STTProvider> = createRegistry<STTProvider>('stt', ['transcribe', 'test']);
-const llmRegistry: Registry<LLMProvider> = createRegistry<LLMProvider>('llm', ['generate', 'test']);
+/**
+ * Notes provider and model a new install starts on: OpenRouter's free models router, one of the
+ * "Suggested" picks in Settings (models with `suggested` in their provider module). Existing installs
+ * keep the provider and models stored in their config.
+ */
+const DEFAULT_LLM = { provider: 'openrouter', model: 'openrouter/free' } as const;
 
-// The first one is the default for a new install (Google Cloud).
+/** Speech-to-text engine and model a new install starts on (AssemblyAI, a Suggested pick); likewise kept by existing installs. */
+const DEFAULT_STT = { provider: 'assemblyai', model: 'assemblyai-stt-3-7' } as const;
+
+const sttRegistry: Registry<STTProvider> = createRegistry<STTProvider>('stt', ['transcribe', 'test'], { defaultId: DEFAULT_STT.provider });
+const llmRegistry: Registry<LLMProvider> = createRegistry<LLMProvider>('llm', ['generate', 'test'], { defaultId: DEFAULT_LLM.provider });
+
+// Settings lists them in this order; a new install starts on DEFAULT_STT.
 [
   google, azureStt, openaiStt, voxtral,
   assemblyai, deepgram, elevenlabs, speechmatics, gladia, revai,
   sarvam, groqStt,
 ].forEach((p) => sttRegistry.register(p));
 
-// The first one is the default for a new install (Gemini, free tier).
+// Settings lists them in this order; a new install starts on DEFAULT_LLM.
 [
   gemini, claude, openai, xai, mistral,
   deepseek, qwen, kimi, glm, minimax,
@@ -88,4 +98,4 @@ function deprecatedModelMaps(): { stt: Record<string, Record<string, string>>; l
   return { stt, llm };
 }
 
-export { sttRegistry, llmRegistry, registries, describeProviders, providerConfigKeys, deprecatedModelMaps };
+export { DEFAULT_LLM, DEFAULT_STT, sttRegistry, llmRegistry, registries, describeProviders, providerConfigKeys, deprecatedModelMaps };

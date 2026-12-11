@@ -1,7 +1,7 @@
 <!--
 {
   "slug": "zoom-meeting-notes",
-  "order": 4,
+  "order": 7,
   "title": "Free Zoom Transcription & AI Meeting Notes, No Bot | MeetMind",
   "description": "Get Zoom transcripts and AI meeting notes without a bot or a paid Zoom plan. MeetMind is free, open source and records the call on your own computer.",
   "crumb": "Zoom",
@@ -45,7 +45,7 @@
             writes the minutes. The app is free and open source.</p>
         </div>
 
-        <h2 id="start">Starting a recording</h2>
+        <h2 id="start">How to take Zoom meeting notes automatically</h2>
         <ol>
           <li><strong>Automatically</strong> (Windows and Linux): when the Zoom desktop app starts using your
             microphone, MeetMind shows a small overlay with a Record button. Zoom in a browser counts too when a Zoom tab
@@ -56,6 +56,29 @@
         </ol>
         <p>When the meeting ends, MeetMind asks whether to stop rather than cutting the recording off, then processes it
           and shows the notes as they are written.</p>
+
+        <h2 id="free">Free Zoom meeting minutes</h2>
+        <p>MeetMind is free, and so can the AI be: in Settings, pick AssemblyAI (free hours when you sign up) or Groq
+          Whisper (free tier) for the transcript, and OpenRouter Free, the Gemini free tier or a local Ollama model for the
+          minutes. See <a href="/meetmind/free-ai-note-taker/">how to use MeetMind for free</a>.</p>
+        <div class="chips">
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-assemblyai" />
+            </svg>AssemblyAI</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-groq" />
+            </svg>Groq Whisper</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-openrouter" />
+            </svg>OpenRouter Free</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-gemini" />
+            </svg>Gemini</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-ollama" />
+            </svg>Ollama</span>
+          <a class="chip" href="/meetmind/ai-providers/">All 29 providers</a>
+        </div>
 
         <h2>MeetMind or Zoom's own transcripts and AI Companion?</h2>
         <p>Zoom's cloud recording transcripts and AI Companion summaries need a paid Zoom plan, and the host's account
@@ -104,7 +127,8 @@
             AssemblyAI, Deepgram or Sarvam AI).</li>
         </ul>
         <p>Pick Markdown minutes or structured JSON, and edit the system prompt to change the format. For calls that mix
-          English with Indic languages, Sarvam AI's <code>saaras:v4</code> model handles the code-switching.</p>
+          English with Indic languages, Sarvam AI's <code>saaras:v4</code> model handles the code-switching (see
+          <a href="/meetmind/english-indic-meeting-transcription/">English–Indic transcription</a>).</p>
 
         <h2>Ask before you record</h2>
         <p>MeetMind doesn't trigger Zoom's recording notice. Tell the other participants you are recording and follow the
@@ -131,6 +155,13 @@
                 </svg></span></summary>
             <p>Yes. Import the MP4 or M4A file, or paste Zoom's transcript, and MeetMind writes the notes. See <a
                 href="/meetmind/transcript-to-meeting-notes/">turning a transcript or recording into notes</a>.</p>
+          </details>
+          <details>
+            <summary>Does MeetMind transcribe Zoom in real time?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>No. It records the whole call and transcribes it when you stop, so the engine can label speakers across
+              the meeting. There are no live captions, but you can watch the notes being written.</p>
           </details>
           <details>
             <summary>Which systems does it run on?<span class="pm" aria-hidden="true"><svg class="icon">

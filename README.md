@@ -59,7 +59,7 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
 
 > [!TIP]
 > **Can I use MeetMind for free?**
-> Yes. The app is free and open source; you bring your own API keys. **Gemini** and **Groq** both have free tiers that cover a moderate number of meetings per day, and **AssemblyAI's** $50 signup credit lasts a long time if you only use it for MeetMind.
+> Yes. The app is free and open source; you bring your own API keys. Notes can be free: new installs start on **OpenRouter Free** (OpenRouter's free models, no card needed), and **Gemini** and **Groq** both have free tiers that cover a moderate number of meetings per day, and **AssemblyAI's** $50 signup credit lasts a long time if you only use it for MeetMind.
 
 ## Contents
 
@@ -89,7 +89,7 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
 - **System audio + microphone recording**: records both sides of any call on Windows, macOS and Linux, with FFmpeg bundled or installed from inside the app.
 - **Choice of speech-to-text**: 12 engines, grouped in Settings: cloud platforms (Google Cloud Speech-to-Text v1/v2, Azure AI Speech, OpenAI, Mistral Voxtral), speech specialists (AssemblyAI, Deepgram Nova-3, ElevenLabs Scribe, Speechmatics, Gladia, Rev.ai) and Indic/fast engines (Sarvam AI, Groq Whisper), with a model picker for each. All label speakers (diarization) except Groq Whisper and OpenAI's default `gpt-transcribe` (pick `gpt-4o-transcribe-diarize` for speaker labels).
 - **English–Indic code-switching**: accurate transcripts of mixed-language meetings with Sarvam AI's `saaras:v4` model (plus `saaras:v3` under older models), Deepgram's multilingual Nova-3, Speechmatics' bilingual packs (such as `en_ta`), Gladia's code-switching or Azure's Indian locales.
-- **Choice of note-generation model**: 17 providers, grouped in Settings: frontier labs (Google Gemini, Anthropic Claude, OpenAI, xAI Grok, Mistral AI), open-weight labs (DeepSeek, Qwen, Kimi, GLM, MiniMax), fast inference and model hubs (Groq, OpenRouter, Together AI, Fireworks AI) and local & custom (Ollama, LM Studio, or any OpenAI-compatible endpoint such as vLLM or LiteLLM), each with curated current models, a collapsible older-models picker and an optional custom model ID. Every provider except Gemini, Claude, GLM, MiniMax and Groq can list the models it offers with **Load available models**. Executive-style Markdown or structured JSON notes, a live preview of the notes as the model writes them, an editable system prompt, and an automatic fallback that can be any provider and model (for example Groq first, Gemini as backup).
+- **Choice of note-generation model**: 17 providers, grouped in Settings: frontier labs (Google Gemini, Anthropic Claude, OpenAI, xAI Grok, Mistral AI), open-weight labs (DeepSeek, Qwen, Kimi, GLM, MiniMax), fast inference and model hubs (Groq, OpenRouter, Together AI, Fireworks AI) and local & custom (Ollama, LM Studio, or any OpenAI-compatible endpoint such as vLLM or LiteLLM), each with curated current models, a collapsible older-models picker and an optional custom model ID. Two free picks are suggested at the top: **OpenRouter Free** (OpenRouter's free models router, the default for new installs) and the **Gemini free tier**. Every provider except Gemini, Claude, GLM, MiniMax and Groq can list the models it offers with **Load available models**. Executive-style Markdown or structured JSON notes, a live preview of the notes as the model writes them, an editable system prompt, and an automatic fallback that can be any provider and model (for example Groq first, Gemini as backup).
 - **Easy to extend**: every speech-to-text and LLM engine is a small self-describing module, so adding a provider needs one file and one registry line (see [docs/ADDING_PROVIDERS.md](docs/ADDING_PROVIDERS.md)).
 - **Automatic meeting detection** (Windows and Linux; macOS coming later): when Google Meet, Zoom or Microsoft Teams starts using your microphone, a floating overlay offers to record, then shows the timer, a "Meeting ended?" prompt and processing status. No browser extension needed.
 - **Optional Google Meet and Zoom extension**: a floating overlay inside the Chrome tab with one-click recording and live processing status.
@@ -125,15 +125,15 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
 ### Windows app
 
 1. Download `MeetMind-Setup-x.y.z.exe` from the [latest GitHub release](https://github.com/aslahtp/meetmind/releases/latest) and run it.
-2. Open MeetMind → **Settings → Transcription** and pick a speech-to-text engine:
-   - **AssemblyAI** (recommended): paste your AssemblyAI API key.
+2. Open MeetMind → **Settings → Transcription** and pick a speech-to-text engine. Two free picks are suggested at the top:
+   - **AssemblyAI** (the default; free hours when you sign up, labels speakers): paste your AssemblyAI API key.
    - **Google Cloud Speech-to-Text**: enter your Google Cloud API key and project ID (see [GCS setup](docs/GCS-SETUP.md) for long recordings).
    - **Sarvam AI**: paste your Sarvam AI API key (best for meetings that mix English with Indic languages).
-   - **Groq Whisper**: paste your Groq API key ([get one in the Groq console](https://console.groq.com/keys)). Fast and cheap, but no speaker labels.
+   - **Groq Whisper** (suggested; ongoing free tier): paste your Groq API key ([get one in the Groq console](https://console.groq.com/keys)). Fast and free, but no speaker labels.
    - **Deepgram**, **OpenAI**, **ElevenLabs Scribe**, **Speechmatics**, **Gladia**, **Rev.ai**, **Mistral Voxtral** or **Azure AI Speech**: paste that service's API key (Azure also needs your Speech resource's region).
 
    Each engine has a model picker below its key.
-3. In **Settings → Notes**, choose a provider, for example **Gemini** ([API key from Google AI Studio](https://aistudio.google.com/app/apikey)), **Claude** ([API key from the Anthropic console](https://console.anthropic.com/settings/keys)), **OpenAI**, **DeepSeek**, **OpenRouter** (hundreds of models with one key) or **Ollama** (runs on your computer, no key), and pick a model. Optionally set a fallback provider and model in case the first one fails (Groq's free tier can reject very long transcripts).
+3. In **Settings → Notes**, keep the suggested **OpenRouter Free** (free; [API key from OpenRouter](https://openrouter.ai/settings/keys), no credit needed) or choose another provider, for example **Gemini** (free tier) ([API key from Google AI Studio](https://aistudio.google.com/app/apikey)), **Claude** ([API key from the Anthropic console](https://console.anthropic.com/settings/keys)), **OpenAI**, **DeepSeek**, **OpenRouter** (hundreds of models with one key) or **Ollama** (runs on your computer, no key), and pick a model. Optionally set a fallback provider and model in case the first one fails (Groq's free tier can reject very long transcripts).
 4. In **Settings → System**, click **Download & Install FFmpeg** if it is not already installed.
 5. Optional: in **Settings → Integrations**, connect **Notion** and add your **calendars** (paste a calendar's ICS link, or sign in with Google).
 
@@ -274,7 +274,7 @@ Releases are built by GitHub Actions, which also runs a `--smoke` self-test of e
 
 ### Is MeetMind free?
 
-Yes. MeetMind is free and open source under the GPL-3.0 license. You pay only for the AI services you connect, and Gemini and Groq (free tiers) and AssemblyAI (signup credit) can be used at no cost for moderate use.
+Yes. MeetMind is free and open source under the GPL-3.0 license. You pay only for the AI services you connect, and OpenRouter's free models, Gemini and Groq (free tiers) and AssemblyAI (signup credit) can be used at no cost for moderate use.
 
 ### Does a bot join my meeting?
 

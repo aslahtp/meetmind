@@ -1,0 +1,191 @@
+<!--
+{
+  "slug": "english-indic-meeting-transcription",
+  "order": 9,
+  "title": "Hinglish & English–Indic Meeting Transcription | MeetMind",
+  "description": "Transcribe meetings that mix English with Hindi, Malayalam, Tamil or Telugu. MeetMind uses Sarvam AI saaras:v4 and other code-switching engines. Free app.",
+  "crumb": "English–Indic transcription",
+  "label": "English–Indic transcription",
+  "summary": "Hinglish and mixed-language meetings with Sarvam AI and more."
+}
+-->
+    <section class="hero center">
+      <div class="wrap">
+        <span class="badge"><span class="dot" aria-hidden="true"></span><span class="label">Hinglish · Code-switching</span></span>
+        <h1 class="display">Meeting transcription for English mixed with <span class="mark">Hindi, Malayalam, Tamil
+            and more</span></h1>
+        <p class="sub">Many meetings switch between English and an Indian language in the same sentence. MeetMind
+          records the call on your computer and sends it to an engine built for that, such as Sarvam AI's
+          <code>saaras:v4</code>, then writes the minutes.</p>
+        <div class="logos" aria-hidden="true"><svg class="logo">
+            <use href="#l-sarvam" />
+          </svg><svg class="logo">
+            <use href="#l-assemblyai" />
+          </svg><svg class="logo">
+            <use href="#l-elevenlabs" />
+          </svg><svg class="logo">
+            <use href="#l-gcloud" />
+          </svg><svg class="logo">
+            <use href="#l-azure" />
+          </svg></div>
+        <div class="actions">
+          <a class="btn btn-primary" href="/meetmind/#download"><svg class="icon" aria-hidden="true">
+              <use href="#i-download" />
+            </svg>Download MeetMind free</a>
+          <a class="btn btn-ghost" href="#sarvam">Set up Sarvam AI</a>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Guide">
+      <div class="wrap prose">
+        <div class="note">
+          <span class="eyebrow">Short answer</span>
+          <p>For meetings in Hinglish or another mix of English and an Indian language, choose Sarvam AI in Settings ›
+            Transcription and add your Sarvam API key. Its <code>saaras:v4</code> model covers 22 Indian languages and
+            English, labels speakers, and by default keeps each word in the language it was spoken. AssemblyAI,
+            Deepgram, ElevenLabs Scribe, Speechmatics, Gladia and Azure also follow mixed-language speech.</p>
+        </div>
+
+        <h2 id="engines">Engines that handle English–Indic meetings</h2>
+        <p>MeetMind supports 12 speech-to-text engines. These are the ones whose settings include Indian languages, and
+          how they deal with switching between languages.</p>
+        <div class="table-wrap" role="region" aria-label="Speech-to-text engines for English–Indic meetings" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Engine and model</th>
+                <th scope="col">Indian languages in Settings</th>
+                <th scope="col">Mixed languages</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-sarvam" />
+                    </svg>Sarvam AI</span><span class="small">Saaras v4</span></th>
+                <td data-label="Indian languages in Settings">Hindi, Malayalam, Tamil, Telugu, Kannada, Bengali, Marathi,
+                  Gujarati, Punjabi and Odia, or auto-detect</td>
+                <td data-label="Mixed languages">Built for it: code-mix mode is the default</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-assemblyai" />
+                    </svg>AssemblyAI</span><span class="small">STT 3.7</span></th>
+                <td data-label="Indian languages in Settings">Hindi, Malayalam, Tamil, Telugu, or auto-detect</td>
+                <td data-label="Mixed languages">Code-switching across 32 languages</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-deepgram" />
+                    </svg>Deepgram</span><span class="small">Nova-3</span></th>
+                <td data-label="Indian languages in Settings">Hindi, Malayalam, Tamil, Telugu, Bengali, Marathi,
+                  Indian English</td>
+                <td data-label="Mixed languages">Multilingual mode switches mid-sentence (Hinglish and more)</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-elevenlabs" />
+                    </svg>ElevenLabs Scribe</span><span class="small">Scribe v3</span></th>
+                <td data-label="Indian languages in Settings">English with Hindi, Malayalam, Tamil or Telugu</td>
+                <td data-label="Mixed languages">Follows a second language mixed into the conversation</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-speechmatics" />
+                    </svg>Speechmatics</span><span class="small">Melia 1, Enhanced</span></th>
+                <td data-label="Indian languages in Settings">Melia detects languages itself; Enhanced offers Hindi,
+                  Tamil, Bengali and an English–Tamil bilingual pack</td>
+                <td data-label="Mixed languages">55+ languages and code-switching in one pass</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-gladia" />
+                    </svg>Gladia</span><span class="small">Solaria-1</span></th>
+                <td data-label="Indian languages in Settings">English with Hindi, Malayalam, Tamil or Telugu</td>
+                <td data-label="Mixed languages">Follows speakers switching between the languages you list</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-azure" />
+                    </svg>Azure AI Speech</span><span class="small">Fast transcription, MAI-Transcribe 2</span></th>
+                <td data-label="Indian languages in Settings">Indian English with Hindi, Malayalam, Tamil or Telugu</td>
+                <td data-label="Mixed languages">MAI-Transcribe 2 (preview) handles Hinglish</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="pname"><svg class="logo" aria-hidden="true">
+                      <use href="#l-gcloud" />
+                    </svg>Google Cloud</span><span class="small">Chirp 3</span></th>
+                <td data-label="Indian languages in Settings">English with Malayalam, Hindi, Tamil or Telugu</td>
+                <td data-label="Mixed languages">Automatic detection between the pair you choose</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>OpenAI and Groq Whisper also accept Hindi, Malayalam, Tamil and Telugu as the spoken language. Groq Whisper
+          is weaker than Sarvam AI at code-switching and doesn't label speakers. Every engine is compared on the <a
+            href="/meetmind/ai-providers/">AI providers page</a>.</p>
+
+        <h2 id="sarvam">Set up Sarvam AI</h2>
+        <ol>
+          <li>Sign in to the <a href="https://dashboard.sarvam.ai">Sarvam AI dashboard</a>, open API Keys and create a
+            key.</li>
+          <li>In MeetMind, open Settings › Transcription, choose <strong>Sarvam AI</strong> and paste the key.</li>
+          <li>Leave the spoken language on auto-detect, or pick the language your meeting uses; a known language
+            improves accuracy and speed.</li>
+          <li>Add names, brands and jargon under <strong>Key terms</strong> (up to 50) so they're spelled right.</li>
+        </ol>
+        <h3>Sarvam's output modes</h3>
+        <ul>
+          <li><strong>Code-mix</strong> (default): English and Indic words each in their own language.</li>
+          <li><strong>Transcribe</strong>: the original spoken language.</li>
+          <li><strong>Translate</strong>: straight to English.</li>
+          <li><strong>Verbatim</strong>: keeps fillers and false starts.</li>
+          <li><strong>Transliterate</strong>: Indic speech in Latin script.</li>
+        </ul>
+        <p>Sarvam AI bills in rupees on a pay-as-you-go basis. For a free start, AssemblyAI is a Suggested pick in
+          Settings and gives free hours when you sign up; see the <a href="/meetmind/free-ai-note-taker/">free AI note
+            taker guide</a>.</p>
+
+        <h2>Which language are the notes in?</h2>
+        <p>With the default notes format, MeetMind writes the minutes in plain English whatever languages were spoken,
+          so a Hinglish meeting still produces English minutes and action items. You can edit the notes prompt in
+          Settings to ask for another language. Qwen, which is strong in multilingual meetings, is one notes provider
+          to try.</p>
+
+        <h2>Frequently asked questions</h2>
+        <div class="faq">
+          <details open>
+            <summary>Is there a Sarvam AI desktop app for meetings?<span class="pm" aria-hidden="true"><svg
+                  class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>MeetMind works as one: a free, open-source desktop app for Windows, macOS and Linux that records your
+              calls and transcribes them with Sarvam AI's <code>saaras:v4</code> using your own Sarvam API key. You can
+              also import an audio or video file you already have.</p>
+          </details>
+          <details>
+            <summary>Can MeetMind transcribe Hinglish?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>Yes. Sarvam AI in code-mix mode, Deepgram Nova-3's multilingual mode, AssemblyAI and Azure's
+              MAI-Transcribe 2 preview all handle Hindi and English mixed in one sentence.</p>
+          </details>
+          <details>
+            <summary>Can it turn a Hindi or Malayalam meeting into English notes?<span class="pm"
+                aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>Yes. The default notes are written in English from any transcript, and Sarvam AI's translate mode can
+              also produce the transcript itself in English.</p>
+          </details>
+          <details>
+            <summary>Does a bot join the meeting?<span class="pm" aria-hidden="true"><svg class="icon">
+                  <use href="#i-plus" />
+                </svg></span></summary>
+            <p>No. MeetMind records the audio on your own computer, so it works in Google Meet, Zoom, Teams or any other
+              call without adding a participant.</p>
+          </details>
+        </div>
+      </div>
+    </section>

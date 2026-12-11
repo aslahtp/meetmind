@@ -1,10 +1,24 @@
 ---
 tags: [meta, changelog]
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 # Changelog
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
+
+## [4.22.0] - 2026-12-11
+
+### Added
+
+- Settings › Transcription and Settings › Notes open with a "Suggested" row of free picks (AssemblyAI and Groq Whisper; OpenRouter Free and the Gemini free tier), each choosing its provider and model in one click.
+- OpenRouter offers its free models router (`openrouter/free`), which picks a free model for each request.
+- **Site**: Four new guides: a free AI note taker, local AI meeting notes (Ollama, LM Studio or your own server), all AI and speech-to-text providers compared, and English–Indic (Hinglish) transcription.
+- **Site**: A providers section on the home page with the logos of all 29 engines, and FAQ structured data on every guide page, built from its visible questions.
+
+### Changed
+
+- New installs start on AssemblyAI for transcription instead of Google Cloud, and on OpenRouter Free for notes instead of Gemini; existing installs keep their choices.
+- **Site**: The home page, FAQ and guides cover the new providers, local models and free picks, with each provider's logo from one shared `site/logos.svg`.
 
 ## [4.21.0] - 2026-12-10
 

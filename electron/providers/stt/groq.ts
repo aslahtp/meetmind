@@ -171,7 +171,19 @@ const provider: STTProvider = {
     { text: 'Paste the key into the Groq API key field' },
   ],
   models: [
-    { id: 'whisper-large-v3-turbo', name: 'Whisper Large v3 Turbo', badge: 'Default', description: 'Fastest and cheapest; good accuracy for most meetings.' },
+    {
+      id: 'whisper-large-v3-turbo',
+      name: 'Whisper Large v3 Turbo',
+      badge: 'Default',
+      description: 'Fastest and cheapest; good accuracy for most meetings.',
+      suggested: {
+        order: 2,
+        name: 'Groq Whisper',
+        badge: 'Free',
+        description: 'Very fast Whisper transcription with an ongoing free tier. Rate-limited, and it does not label speakers (every line is "Speaker 1").',
+        pricing: 'Free tier, rate-limited',
+      },
+    },
     { id: 'whisper-large-v3', name: 'Whisper Large v3', badge: 'Accurate', description: 'Higher accuracy, slightly slower and pricier.' },
   ],
   defaultModel: 'whisper-large-v3-turbo',

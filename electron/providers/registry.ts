@@ -27,7 +27,16 @@ export interface Registry<P extends AnyProvider = AnyProvider> {
 
 const REQUIRED_META = ['id', 'name', 'credentials', 'models', 'defaultModel'];
 
-function createRegistry<P extends AnyProvider = AnyProvider>(kind: ProviderKind, requiredFns: string[]): Registry<P> {
+export interface RegistryOptions {
+  /** Provider a new install starts on; the first registered one when unset or not registered. */
+  defaultId?: string;
+}
+
+function createRegistry<P extends AnyProvider = AnyProvider>(
+  kind: ProviderKind,
+  requiredFns: string[],
+  options: RegistryOptions = {},
+): Registry<P> {
   const providers = new Map<string, P>();
 
   function register(provider: P) {
@@ -56,7 +65,7 @@ function createRegistry<P extends AnyProvider = AnyProvider>(kind: ProviderKind,
 
   const has = (id: string) => providers.has(id);
   const list = () => [...providers.values()];
-  const defaultId = () => list()[0].id;
+  const defaultId = () => (options.defaultId && providers.has(options.defaultId) ? options.defaultId : list()[0].id);
 
   /** Serializable metadata (no functions) for the renderer. */
   function describe(provider: P): ProviderDescriptor {

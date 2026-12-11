@@ -2,7 +2,7 @@
 {
   "slug": "transcript-to-meeting-notes",
   "order": 8,
-  "title": "Turn a Transcript or Recording Into Meeting Notes | MeetMind",
+  "title": "Turn a Meeting Transcript Into Notes & Action Items | MeetMind",
   "description": "Turn a meeting transcript or an audio or video file into a summary, key decisions and an action items table. Free, open-source app; bring your own AI key.",
   "crumb": "Transcript to notes",
   "label": "Transcript to meeting notes",
@@ -53,6 +53,12 @@
             written.</li>
         </ol>
 
+        <h2 id="teams-zoom-meet">Teams, Zoom and Google Meet transcripts</h2>
+        <p>Any transcript text works. Copy it from the meeting app's transcript view, or open the file you downloaded
+          (Teams offers <code>.docx</code> or <code>.vtt</code>, Zoom a <code>.vtt</code> file, and Meet saves a Google
+          Doc) and copy
+          its text. Speaker names and timestamps can stay in; the notes model uses them to work out who said what.</p>
+
         <h2>From an audio or video file</h2>
         <p>Choose <strong>Import audio</strong> and pick a WAV, MP3, M4A, AAC, FLAC, OGG, Opus, WebM, MP4, MKV or MOV
           file. MeetMind converts it with the bundled FFmpeg, transcribes it with one of 12 speech-to-text engines
@@ -75,6 +81,35 @@
           Ollama or LM Studio model or any OpenAI-compatible server. Most providers, including OpenRouter and local
           servers, can load their list of available models. Set a fallback provider and model, and MeetMind retries with
           it if the first one fails, for example when a very long transcript is too big for Groq's free tier.</p>
+        <div class="chips">
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-gemini" />
+            </svg>Gemini</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-claude" />
+            </svg>Claude</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-openai" />
+            </svg>OpenAI</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-deepseek" />
+            </svg>DeepSeek</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-openrouter" />
+            </svg>OpenRouter</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-ollama" />
+            </svg>Ollama</span>
+          <span class="chip"><svg class="logo" aria-hidden="true">
+              <use href="#l-lmstudio" />
+            </svg>LM Studio</span>
+          <a class="chip" href="/meetmind/ai-providers/">All 29 providers</a>
+        </div>
+
+        <h2>Extract action items locally</h2>
+        <p>Paste the transcript and choose Ollama, LM Studio or your own OpenAI-compatible server for notes, and the
+          action items are extracted on hardware you control: the text never goes to a cloud AI. See <a
+            href="/meetmind/local-ai-meeting-notes/">local AI meeting notes</a> for setup and model sizes.</p>
 
         <h2>Is there a command-line tool?</h2>
         <p>No. MeetMind is a desktop app for Windows, macOS and Linux, not a CLI. It is open source, though, and each AI
@@ -88,8 +123,8 @@
                   class="icon">
                   <use href="#i-plus" />
                 </svg></span></summary>
-            <p>No. A pasted transcript only needs a notes key. The free tiers of Gemini and Groq are enough for most
-              meetings, and a local Ollama or LM Studio model needs no key at all.</p>
+            <p>No. A pasted transcript only needs a notes key. OpenRouter's free models (the default) and the free tiers
+              of Gemini and Groq are enough for most meetings, and a local Ollama or LM Studio model needs no key at all.</p>
           </details>
           <details>
             <summary>Does it run the AI on my computer?<span class="pm" aria-hidden="true"><svg class="icon">

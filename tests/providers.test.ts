@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { sttRegistry, llmRegistry, describeProviders, providerConfigKeys, deprecatedModelMaps } from '../electron/providers/index';
+import { DEFAULT_LLM, DEFAULT_STT, sttRegistry, llmRegistry, describeProviders, providerConfigKeys, deprecatedModelMaps } from '../electron/providers/index';
 import { createRegistry, type Registry } from '../electron/providers/registry';
 import type { Config, ProviderDescriptor } from '../electron/shared';
 import * as wav from '../electron/providers/shared/wav';
@@ -159,9 +159,48 @@ describe('provider registry contract', () => {
     }
   });
 
-  it('keeps the defaults for new installs (Google Cloud STT, Gemini)', () => {
-    expect(sttRegistry.defaultId()).toBe('google');
-    expect(llmRegistry.defaultId()).toBe('gemini');
+  it('keeps the defaults for new installs (AssemblyAI, OpenRouter Free)', () => {
+    expect(sttRegistry.defaultId()).toBe(DEFAULT_STT.provider);
+    expect(DEFAULT_STT).toEqual({ provider: 'assemblyai', model: 'assemblyai-stt-3-7' });
+    const stt = sttRegistry.get(DEFAULT_STT.provider);
+    expect(stt.defaultModel).toBe(DEFAULT_STT.model);
+    expect(stt.models.find((m) => m.id === DEFAULT_STT.model)?.suggested?.name).toBe('AssemblyAI');
+    expect(llmRegistry.defaultId()).toBe(DEFAULT_LLM.provider);
+    expect(DEFAULT_LLM).toEqual({ provider: 'openrouter', model: 'openrouter/free' });
+    // The default is a real curated model, offered as a Suggested pick, so Settings shows it as one.
+    const model = llmRegistry.get(DEFAULT_LLM.provider).models.find((m) => m.id === DEFAULT_LLM.model);
+    expect(model?.suggested?.name).toBe('OpenRouter Free');
+    expect(llmRegistry.resolveModel(llmRegistry.get(DEFAULT_LLM.provider), DEFAULT_LLM.model)).toBe(DEFAULT_LLM.model);
+  });
+
+  it('falls back to the first provider when the default id is not registered', () => {
+    const reg = createRegistry('llm', ['generate', 'test'], { defaultId: 'missing' });
+    reg.register({ id: 'a', name: 'A', credentials: [], models: [], defaultModel: 'm', generate() {}, test() {} });
+    expect(reg.defaultId()).toBe('a');
+  });
+
+  it('offers the transcription Suggested picks as curated models: AssemblyAI first, then Groq Whisper', () => {
+    const picks = describeProviders().stt
+      .flatMap((p) => p.models.filter((m) => m.suggested).map((m) => ({ provider: p.id, model: m.id, ...m.suggested! })))
+      .sort((a, b) => a.order - b.order);
+    expect(picks.map((s) => [s.provider, s.model, s.name])).toEqual([
+      ['assemblyai', 'assemblyai-stt-3-7', 'AssemblyAI'],
+      ['groq', 'whisper-large-v3-turbo', 'Groq Whisper'],
+    ]);
+    // Groq doesn't label speakers, and its card must say so.
+    expect(sttRegistry.get('groq').capabilities?.diarization).toBe(false);
+    expect(picks[1].description).toMatch(/does not label speakers/);
+  });
+
+  it('offers the Suggested picks as curated models: OpenRouter Free first, then the Gemini free tier', () => {
+    const picks = describeProviders().llm
+      .flatMap((p) => p.models.filter((m) => m.suggested).map((m) => ({ provider: p.id, model: m.id, ...m.suggested! })))
+      .sort((a, b) => a.order - b.order);
+    expect(picks.map((s) => [s.provider, s.model, s.name])).toEqual([
+      ['openrouter', 'openrouter/free', 'OpenRouter Free'],
+      ['gemini', 'gemini-4-hydrogen', 'Gemini free tier'],
+    ]);
+    for (const s of picks) expect(s.description.length).toBeGreaterThan(20);
   });
 
   it('rejects incomplete and duplicate providers', () => {

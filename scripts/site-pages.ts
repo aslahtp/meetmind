@@ -11,6 +11,10 @@
  *   <section>…</section>
  *
  * and is published at https://aslahtp.github.io/meetmind/<slug>/.
+ *
+ * Brand marks live once, in site/logos.svg; each page (the home page included) gets only the symbols
+ * its <use href="#l-…"> references name. FAQ structured data is built from each page's visible
+ * <details> questions, so the two can't drift apart.
  */
 
 export const SITE_URL = 'https://aslahtp.github.io/meetmind/';
@@ -111,8 +115,72 @@ export function pageUrl(slug: string): string {
   return `${SITE_URL}${slug}/`;
 }
 
-/** WebPage + BreadcrumbList, linked by @id to the WebSite, app and author on the home page. */
-export function buildJsonLd(page: PageMeta, dateModified: string): string {
+/** One visible FAQ entry: a <details> element's <summary> and the text after it. */
+export interface FaqEntry {
+  question: string;
+  answer: string;
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', lsaquo: '‹', rsaquo: '›', middot: '·', times: '×', rarr: '→',
+};
+
+/** Plain text of an HTML fragment: tags removed, entities decoded, whitespace collapsed. */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+      if (code[0] !== '#') {
+        const char = ENTITIES[code];
+        if (char === undefined) throw new Error(`Unknown HTML entity ${whole}; use the character or add it to ENTITIES`);
+        return char;
+      }
+      const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return String.fromCodePoint(n);
+    })
+    .replace(/\s+/g, ' ')
+    .replace(/ ([.,;:!?)])/g, '$1')
+    .replace(/\( /g, '(')
+    .trim();
+}
+
+/** The questions and answers of every <details> in a page, in order. */
+export function extractFaq(html: string): FaqEntry[] {
+  const entries: FaqEntry[] = [];
+  for (const [, inner] of html.matchAll(/<details\b[^>]*>([\s\S]*?)<\/details>/g)) {
+    const summary = /<summary\b[^>]*>([\s\S]*?)<\/summary>/.exec(inner);
+    if (!summary) throw new Error('A <details> element has no <summary>');
+    // The plus/minus badge is decoration, not part of the question.
+    const question = htmlToText(summary[1].replace(/<span class="pm"[\s\S]*?<\/span>/g, ''));
+    const answer = htmlToText(inner.slice(summary.index + summary[0].length));
+    if (!question || !answer) throw new Error(`FAQ entry "${question || '(no question)'}" needs a question and an answer`);
+    entries.push({ question, answer });
+  }
+  return entries;
+}
+
+/** schema.org FAQPage for a page's visible FAQ, linked to the page by @id. */
+export function faqPageSchema(url: string, faq: readonly FaqEntry[]): Record<string, unknown> {
+  return {
+    '@type': 'FAQPage',
+    '@id': `${url}#faq`,
+    isPartOf: { '@id': `${url}#webpage` },
+    mainEntity: faq.map((entry) => ({
+      '@type': 'Question',
+      name: entry.question,
+      acceptedAnswer: { '@type': 'Answer', text: entry.answer },
+    })),
+  };
+}
+
+/** JSON for a <script type="application/ld+json"> element; "</" can't appear inside one. */
+function scriptJson(value: unknown): string {
+  return JSON.stringify(value, null, 2).replace(/<\//g, '<\\/');
+}
+
+/** WebPage + BreadcrumbList (+ FAQPage when the page has an FAQ), linked by @id to the home page entities. */
+export function buildJsonLd(page: PageMeta, dateModified: string, faq: readonly FaqEntry[] = []): string {
   const url = pageUrl(page.slug);
   const graph = {
     '@context': 'https://schema.org',
@@ -139,10 +207,67 @@ export function buildJsonLd(page: PageMeta, dateModified: string): string {
           { '@type': 'ListItem', position: 2, name: page.crumb, item: url },
         ],
       },
+      ...(faq.length ? [faqPageSchema(url, faq)] : []),
     ],
   };
-  // "</" can't appear inside a <script> element.
-  return JSON.stringify(graph, null, 2).replace(/<\//g, '<\\/');
+  return scriptJson(graph);
+}
+
+/** Brand-mark symbols from site/logos.svg by id, and the licence notice that travels with them. */
+export interface LogoLibrary {
+  notice: string;
+  symbols: Map<string, string>;
+}
+
+export function parseLogoLibrary(svg: string): LogoLibrary {
+  const symbols = new Map<string, string>();
+  for (const match of svg.matchAll(/<symbol\s+id="([^"]+)"[\s\S]*?<\/symbol>/g)) {
+    if (symbols.has(match[1])) throw new Error(`site/logos.svg defines #${match[1]} twice`);
+    symbols.set(match[1], match[0]);
+  }
+  // Every comment that names a licence goes into each page that uses a mark.
+  const notice = [...svg.matchAll(/<!--[\s\S]*?-->/g)]
+    .map((m) => m[0])
+    .filter((c) => /licen[cs]e/i.test(c))
+    .join('\n');
+  return { notice, symbols };
+}
+
+/**
+ * The <symbol>s a page needs: every #l-… id its <use> elements reference that the page doesn't define
+ * itself, in the library's order. Fails on an id the library doesn't have, so a typo can't ship as an
+ * empty box.
+ */
+export function logoSprite(html: string, library: LogoLibrary): string {
+  const defined = new Set([...html.matchAll(/<symbol\s+id="([^"]+)"/g)].map((m) => m[1]));
+  const used = new Set([...html.matchAll(/href="#(l-[a-z0-9-]+)"/g)].map((m) => m[1]).filter((id) => !defined.has(id)));
+  const missing = [...used].filter((id) => !library.symbols.has(id));
+  if (missing.length) throw new Error(`No logo for ${missing.map((id) => `#${id}`).join(', ')} in site/logos.svg`);
+  const symbols = [...library.symbols].filter(([id]) => used.has(id)).map(([, symbol]) => symbol);
+  return symbols.length ? [library.notice, ...symbols].filter(Boolean).join('\n') : '';
+}
+
+/** Marks where the home page's sprite takes the logos and its head the FAQ structured data. */
+export const LOGOS_MARKER = /<!-- logos:[^>]*-->/;
+export const FAQ_JSONLD_MARKER = /<!-- faq-jsonld:[^>]*-->/;
+
+function replaceMarker(html: string, marker: RegExp, value: string, what: string): string {
+  const count = (html.match(new RegExp(marker.source, 'g')) ?? []).length;
+  if (count !== 1) throw new Error(`The home page needs exactly one ${what} marker, found ${count}`);
+  return html.replace(marker, () => value);
+}
+
+/** The built home page with its brand marks and FAQ structured data filled in. */
+export function finishHomePage(html: string, library: LogoLibrary): string {
+  const faq = extractFaq(html);
+  if (!faq.length) throw new Error('The home page has no FAQ');
+  const withFaq = replaceMarker(
+    html,
+    FAQ_JSONLD_MARKER,
+    `<script type="application/ld+json">\n${scriptJson({ '@context': 'https://schema.org', ...faqPageSchema(SITE_URL, faq) })}\n  </script>`,
+    'FAQ structured data',
+  );
+  return replaceMarker(withFaq, LOGOS_MARKER, logoSprite(withFaq, library), 'logos');
 }
 
 export function sortPages<T extends PageMeta>(pages: readonly T[]): T[] {
@@ -156,6 +281,7 @@ export function renderPage(
   page: SitePage,
   pages: readonly PageMeta[],
   dateModified: string,
+  library: LogoLibrary = { notice: '', symbols: new Map() },
 ): string {
   const related = pages
     .filter((p) => p.slug !== page.slug)
@@ -179,7 +305,8 @@ export function renderPage(
     url: pageUrl(page.slug),
     crumb: escapeHtml(page.crumb),
     dateModified,
-    jsonLd: buildJsonLd(page, dateModified),
+    jsonLd: buildJsonLd(page, dateModified, extractFaq(page.content)),
+    logos: logoSprite(layout + page.content, library),
     css: css.trim(),
     content: page.content,
     related,

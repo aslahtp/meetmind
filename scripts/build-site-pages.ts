@@ -4,6 +4,8 @@
  *   and writes it to <site folder>/<slug>/index.html;
  * - writes <site folder>/sitemap.xml with the home page and every guide, each guide's lastmod
  *   being the last commit that changed its source (or <date> while uncommitted);
+ * - fills in the brand marks each page uses from site/logos.svg, and the home page's FAQ structured data
+ *   from its visible FAQ (guides get theirs from their own FAQ in renderPage);
  * - fails if the home page doesn't link to every guide.
  * Run: pnpm exec tsx scripts/build-site-pages.ts <site folder> <home page lastmod, YYYY-MM-DD>
  */
@@ -13,9 +15,20 @@
 import path from 'path';
 import fs from 'fs';
 import { execFileSync } from 'child_process';
-import { SITE_URL, buildSitemap, pageUrl, parsePage, renderPage, sortPages, unlinkedFromHome } from './site-pages';
+import {
+  SITE_URL,
+  buildSitemap,
+  finishHomePage,
+  pageUrl,
+  parseLogoLibrary,
+  parsePage,
+  renderPage,
+  sortPages,
+  unlinkedFromHome,
+} from './site-pages';
 
 const PAGES_DIR = path.join(__dirname, '..', 'site', 'pages');
+const LOGOS_FILE = path.join(__dirname, '..', 'site', 'logos.svg');
 
 function lastCommitDate(file: string): string {
   try {
@@ -33,6 +46,7 @@ function main() {
 
   const layout = fs.readFileSync(path.join(PAGES_DIR, '_layout.html'), 'utf8');
   const css = fs.readFileSync(path.join(PAGES_DIR, '_page.css'), 'utf8');
+  const library = parseLogoLibrary(fs.readFileSync(LOGOS_FILE, 'utf8'));
   const files = fs
     .readdirSync(PAGES_DIR)
     .filter((f) => f.endsWith('.html') && !f.startsWith('_'))
@@ -53,10 +67,13 @@ function main() {
   for (const page of pages) {
     const dir = path.join(out, page.slug);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'index.html'), renderPage(layout, css, page, pages, page.lastmod));
+    fs.writeFileSync(path.join(dir, 'index.html'), renderPage(layout, css, page, pages, page.lastmod, library));
   }
 
-  const unlinked = unlinkedFromHome(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), pages);
+  const homeFile = path.join(out, 'index.html');
+  const home = finishHomePage(fs.readFileSync(homeFile, 'utf8'), library);
+  fs.writeFileSync(homeFile, home);
+  const unlinked = unlinkedFromHome(home, pages);
   if (unlinked.length) {
     throw new Error(`site/index.html doesn't link to these guides: ${unlinked.join(', ')}`);
   }
