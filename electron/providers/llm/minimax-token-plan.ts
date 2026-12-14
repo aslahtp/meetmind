@@ -2,7 +2,7 @@ import { createOpenAICompatibleLLM, regionBaseUrl, regionOption } from '../share
 
 const REGIONS: Record<string, string> = {
   intl: 'https://api.minimax.io/v1',
-  cn: 'https://api.minimaxi.com/v1',
+  cn: 'https://api.minimax.cn/v1',
 };
 
 export default createOpenAICompatibleLLM(
@@ -25,7 +25,7 @@ export default createOpenAICompatibleLLM(
       },
       regionOption('minimaxTokenPlanRegion', [
         ['intl', 'International (api.minimax.io)'],
-        ['cn', 'Mainland China (api.minimaxi.com)'],
+        ['cn', 'Mainland China (api.minimax.cn)'],
       ], 'Keys from the Chinese platform only work with the China endpoint.'),
     ],
     guide: [
