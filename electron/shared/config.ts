@@ -72,6 +72,8 @@ export interface ProviderConfigFields {
   // MiniMax
   minimaxApiKey: string;
   minimaxRegion: string;
+  minimaxTokenPlanApiKey: string;
+  minimaxTokenPlanRegion: string;
   // OpenRouter, Together AI, Fireworks
   openrouterApiKey: string;
   togetherApiKey: string;
