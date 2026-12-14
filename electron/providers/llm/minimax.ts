@@ -34,15 +34,15 @@ export default createOpenAICompatibleLLM(
       { text: 'Paste the key into the MiniMax API key field' },
     ],
     models: [
-      { id: 'DeepSeek-Flash', name: 'DeepSeek Flash', badge: 'Default', description: 'Token Plan small-model slot; fast reasoning on MiniMax M Plan (1M context).' },
-      { id: 'MiniMax-M3.1-Flash', name: 'MiniMax M3.1 Flash', badge: 'Flash', description: 'Fast, very low-cost reasoning model (1M context).' },
+      { id: 'DeepSeek-Flash', name: 'DeepSeek Flash', badge: 'Flash', description: 'Token Plan small-model slot; fast reasoning on MiniMax M Plan (1M context).' },
+      { id: 'MiniMax-M3.1-Flash', name: 'MiniMax M3.1 Flash', badge: 'Default', description: 'Fast, very low-cost reasoning model (1M context).' },
       { id: 'MiniMax-M4', name: 'MiniMax M4', badge: 'Flagship', description: "MiniMax's newest and most capable model (1M context)." },
       { id: 'MiniMax-M3', name: 'MiniMax M3', badge: 'Previous', description: 'Previous flagship reasoning model (1M context).' },
     ],
     olderModels: [
       { id: 'MiniMax-M2.7', name: 'MiniMax M2.7', badge: 'M2', description: 'Earlier open-weight M2 model.' },
     ],
-    defaultModel: 'DeepSeek-Flash',
+    defaultModel: 'MiniMax-M3.1-Flash',
     allowCustomModel: true,
   },
   {
