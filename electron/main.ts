@@ -2209,6 +2209,8 @@ app.whenReady().then(async () => {
   if (launchedHidden) logger.info('Started at login; staying in the tray');
   else if (relaunchedAfterUpdate) logger.info('Restarted after an automatic update; staying in the tray');
   installDisplayMediaHandler();
+  // Before the window opens: a calendar added while the rest starts must reach the Dashboard too.
+  calendar.init({ onChanged: () => sendToRenderer('calendar:changed') });
   // In the tray there is no window at all: one is made the first time the user opens the app.
   if (!launchedHidden && !relaunchedAfterUpdate) openMainWindow();
   createTray();
@@ -2279,7 +2281,6 @@ app.whenReady().then(async () => {
   if (autoLaunchEnabled !== config.autoLaunch) setConfig('autoLaunch', autoLaunchEnabled);
 
   // "Meeting starting" prompts from the calendars with reminders on.
-  calendar.init({ onChanged: () => sendToRenderer('calendar:changed') });
   startCalendarPoller();
 
   if (config.meetingDetection !== false) applyMeetingDetection(true);
