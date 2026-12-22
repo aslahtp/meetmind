@@ -35,7 +35,7 @@ app they live at `%INSTALLDIR%\resources\ffmpeg\`.
 
 One folder per architecture: `mac-arm64/` (Apple silicon) and `mac-x64/` (Intel), each holding
 `ffmpeg` and `ffprobe`. Fetch the pinned, checksum-verified builds (from
-ffmpeg.martin-riedl.de; pins in `electron/audio/ffmpeg-sources.ts`) with:
+ffmpeg.martin-riedl.de, the Intel ones through a copy in this repo's releases; pins in `electron/audio/ffmpeg-sources.ts`) with:
 
 ```
 pnpm run fetch-ffmpeg                    # both architectures

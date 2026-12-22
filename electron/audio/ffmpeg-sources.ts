@@ -10,8 +10,9 @@
 // - Windows: the "essentials" build from GyanD/codexffmpeg on GitHub (the same builds gyan.dev
 //   serves); one zip holding both executables under bin/.
 // - macOS: ffmpeg.martin-riedl.de release builds (static, Developer ID signed), one zip per
-//   tool. Intel (amd64) release builds there end in January 2027; mirror the pinned x64 zips
-//   before then (see docs/KNOWN_ISSUES.md).
+//   tool. Intel (amd64) release builds there end in January 2027, so the x64 zips come from an
+//   unchanged copy in this repo's `ffmpeg-mac-x64-9.0.2` release. Never delete that release or its
+//   tag: released apps download from it (see docs/KNOWN_ISSUES.md).
 // - Linux: a BtbN/FFmpeg-Builds GPL static build of the release branch (glibc 2.28+), one
 //   tar.xz holding both executables under bin/. It includes PulseAudio input, which the Linux
 //   FFmpeg recording fallback needs. Pin the last build of a month: BtbN keeps those for two
@@ -21,6 +22,7 @@ const FFMPEG_VERSION = '9.0.2';
 
 const GYAN = 'https://github.com/GyanD/codexffmpeg/releases/download';
 const RIEDL = 'https://ffmpeg.martin-riedl.de/download/macos';
+const MAC_X64_MIRROR = 'https://github.com/aslahtp/meetmind/releases/download/ffmpeg-mac-x64-9.0.2';
 const BTBN = 'https://github.com/BtbN/FFmpeg-Builds/releases/download';
 
 // `${platform}-${arch}` → the archives (.zip or .tar.xz) that together provide ffmpeg and
@@ -54,12 +56,12 @@ const SOURCES: Record<string, FfmpegDownload[]> = {
   ],
   'darwin-x64': [
     {
-      url: `${RIEDL}/amd64/1789931006_9.0.2/ffmpeg.zip`,
+      url: `${MAC_X64_MIRROR}/ffmpeg.zip`,
       sha256: '7c6b4125b191cbf773832dc51f424cf2b6bb7da43007d1e066f95909e47cacd4',
       tools: ['ffmpeg'],
     },
     {
-      url: `${RIEDL}/amd64/1789931006_9.0.2/ffprobe.zip`,
+      url: `${MAC_X64_MIRROR}/ffprobe.zip`,
       sha256: '2322438ed2f6319a691291b247d09c69dcaa3a982460d1f269a7e1af335cfdfd',
       tools: ['ffprobe'],
     },
