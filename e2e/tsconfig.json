@@ -1,0 +1,14 @@
+{
+  // End-to-end test: Vitest and Playwright on Node, driving the built app (pnpm run test:e2e).
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM"],
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"],
+    "paths": { "@shared": ["../electron/shared"], "@shared/*": ["../electron/shared/*"] }
+  },
+  // global.d.ts types window.meetmind for code evaluated in the page.
+  "include": ["./**/*", "../renderer/global.d.ts"]
+}

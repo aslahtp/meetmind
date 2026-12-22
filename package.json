@@ -65,9 +65,10 @@
     "preview": "vite preview",
     "generate-icons": "tsx scripts/generate-icons.ts",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json && tsc -p electron/tsconfig.json && tsc -p renderer/tsconfig.json && tsc -p tests/tsconfig.json && tsc -p scripts/tsconfig.json && tsc -p extension/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p electron/tsconfig.json && tsc -p renderer/tsconfig.json && tsc -p tests/tsconfig.json && tsc -p e2e/tsconfig.json && tsc -p scripts/tsconfig.json && tsc -p extension/tsconfig.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "vitest run --config e2e/vitest.config.ts"
   },
   "dependencies": {
     "@google-cloud/storage": "^9.0.0",
@@ -109,6 +110,7 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
+    "playwright-core": "1.66.1",
     "png-to-ico": "^3.0.2",
     "postcss": "^8.5.33",
     "rcedit": "^5.0.2",
