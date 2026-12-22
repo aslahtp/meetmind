@@ -176,10 +176,12 @@ function isMarkdownPrompt(prompt: string) {
   return !prompt.includes('"$schema"') && !prompt.includes('json\n{');
 }
 
-function buildUserPrompt(transcriptText: string, markdown: boolean, meetingTitle = '') {
-  const context = meetingTitle
+/** `calendar` is the event's block from `calendarPrompt()`, or ''. */
+function buildUserPrompt(transcriptText: string, markdown: boolean, meetingTitle = '', calendar = '') {
+  const title = meetingTitle
     ? `The meeting is titled ${JSON.stringify(meetingTitle)} in the calendar or meeting app. Use exactly that as the notes title, and use it as context for the discussion.\n\n`
     : '';
+  const context = calendar ? `${title}${calendar}\n\n` : title;
   return markdown
     ? `${context}Here is the meeting transcript:\n\n${transcriptText}\n\nGenerate the meeting notes as instructed.`
     : `${context}Here is the meeting transcript:\n\n${transcriptText}\n\nGenerate structured meeting notes in JSON format as specified.`;

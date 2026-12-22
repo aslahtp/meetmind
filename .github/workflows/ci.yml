@@ -349,6 +349,23 @@ jobs:
           xvfb-run -a dist/desktop/linux-unpacked/meetmind --smoke > smoke.txt || true
           pnpm exec tsx scripts/check-smoke.ts smoke.txt "Linux x64"
 
+      # Records and writes up a meeting in the packaged app, with local fakes for the calendar,
+      # speech-to-text and notes services (e2e/): no key, and no request to a real service.
+      - name: End-to-end test
+        timeout-minutes: 5
+        env:
+          MEETMIND_E2E_APP: dist/desktop/linux-unpacked/meetmind
+        run: xvfb-run -a pnpm run test:e2e
+
+      - name: Upload end-to-end screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots
+          path: e2e/results/
+          if-no-files-found: ignore
+          retention-days: 7
+
       # Already compressed (squashfs): compressing it again only costs time.
       - name: Upload AppImage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

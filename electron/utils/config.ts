@@ -38,6 +38,8 @@ interface StoredConfig {
   systemPrompt?: string;
   noteOutputMode?: string;
   promptOutputMode?: string;
+  regenerateNotesOnSpeakerRename?: boolean;
+  useCalendarContext?: boolean;
   language?: string;
   enableDiarization?: boolean;
   minSpeakers?: number;
@@ -177,6 +179,16 @@ const schema = {
     default: true,
   },
   showAudioWaveform: {
+    type: 'boolean',
+    default: true,
+  },
+  // Off: renaming speakers only replaces the names in the notes (no LLM call).
+  regenerateNotesOnSpeakerRename: {
+    type: 'boolean',
+    default: false,
+  },
+  // The notes model gets the matched calendar event as background (see calendar/event-context.ts).
+  useCalendarContext: {
     type: 'boolean',
     default: true,
   },
@@ -333,6 +345,8 @@ function getConfig(): Config {
     systemPrompt:              sysPrompt,
     noteOutputMode:            outMode,
     promptOutputMode:          outMode,
+    regenerateNotesOnSpeakerRename: store.get('regenerateNotesOnSpeakerRename') === true,
+    useCalendarContext:        store.get('useCalendarContext') !== false,
     language:                  store.get('language') || 'ml-IN',
     enableDiarization:         store.get('enableDiarization') ?? true,
     minSpeakers:               store.get('minSpeakers') || 1,

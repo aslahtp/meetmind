@@ -15,6 +15,7 @@ import type { ConfigKey, ConfigUpdate, AutoLaunchStatus, MacCaptureStrategy, Ren
 import type {
   CalendarAddInput,
   CalendarEvent,
+  CalendarEventRef,
   CalendarEventsResult,
   CalendarList,
   CalendarOutcome,
@@ -29,6 +30,7 @@ import type {
   ProcessingRetryStage,
   Session,
   SessionAudioStatus,
+  SpeakerNames,
 } from './session';
 import type { UpdaterActionResult, UpdaterState } from './updater';
 
@@ -191,7 +193,7 @@ export interface IpcInvokeMap {
   'capture:test-end': Handler<[], true>;
 
   // Recording
-  'recording:start': Handler<[sessionId?: string | null, meetingUrl?: string, meetingTitle?: string], RecordingResult>;
+  'recording:start': Handler<[sessionId?: string | null, meetingUrl?: string, meetingTitle?: string, calendarEvent?: CalendarEventRef], RecordingResult>;
   'recording:stop': Handler<[], RecordingResult>;
   'audio:list-devices': Handler<[], AudioDeviceList>;
   'audio:probe-device': Handler<[device: string], DeviceProbeResult>;
@@ -217,6 +219,10 @@ export interface IpcInvokeMap {
   'session:delete': Handler<[id: string], true>;
   'session:update-notes': Handler<[id: string, notes: Notes], Outcome<{ session: Session }>>;
   'session:rename': Handler<[id: string, title: string], Outcome<{ session: Session }>>;
+  /** Names speakers in the transcript and the notes; refused while the meeting is recorded or processed. */
+  'session:rename-speakers': Handler<[id: string, names: SpeakerNames], Outcome<{ session: Session }>>;
+  /** Forgets the calendar event a recording was matched to. */
+  'session:remove-calendar-event': Handler<[id: string], Outcome<{ session: Session }>>;
   'session:open-recording': Handler<[sessionId: string], Outcome<{ path: string }>>;
   'session:waveform': Handler<[sessionId: string], Outcome<{ peaks: number[]; duration: number }>>;
   'session:audio-status': Handler<[sessionId: string], SessionAudioStatus>;
@@ -450,6 +456,8 @@ export interface Meetmind {
     delete: Invoke<'session:delete'>;
     updateNotes: Invoke<'session:update-notes'>;
     rename: Invoke<'session:rename'>;
+    renameSpeakers: Invoke<'session:rename-speakers'>;
+    removeCalendarEvent: Invoke<'session:remove-calendar-event'>;
     openRecording: Invoke<'session:open-recording'>;
     waveform: Invoke<'session:waveform'>;
     audioStatus: Invoke<'session:audio-status'>;

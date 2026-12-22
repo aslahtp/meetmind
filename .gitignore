@@ -16,5 +16,8 @@ assets/ffmpeg/linux-*/
 .cursor
 _site
 
+# Screenshots from the end-to-end test (pnpm run test:e2e)
+e2e/results/
+
 setup_and_repo.md
 plan.md

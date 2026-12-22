@@ -17,6 +17,7 @@ import { getSessionWaveform, deleteSessionWaveform } from './audio/waveform';
 import { createRecordingsStorage } from './services/recordings-storage';
 import { transcribe } from './services/transcription';
 import { generateNotes } from './services/notes';
+import { applySpeakerNames } from './services/speakers';
 import { cleanTitle, sourceMeetingTitle, applyMeetingTitle, resolveMeetingSource } from './services/meeting-title';
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_MD_SYSTEM_PROMPT } from './services/prompts';
 import { registries, describeProviders } from './providers';
@@ -25,6 +26,7 @@ import { exportPdf, buildPdfFileName, resolveExportDir } from './services/pdf-ex
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdaterState, applyUpdateSettings, takeHiddenRelaunch } from './services/updater';
 import { isIdleForUpdate } from './services/update-policy';
 import * as calendar from './calendar';
+import type { RecordingMeeting } from './calendar/event-match';
 import * as db from './db/sessions';
 import * as meetingDetector from './detection/meeting-detector';
 import { showOverlay, hideOverlay, destroyOverlay, recheckOverlay, setOverlayTheme, registerOverlayIpc } from './overlay/overlay-window';
@@ -36,7 +38,7 @@ import { registerCaptureIpc, startCapture, stopCapture, destroyCapture } from '.
 
 import type { DisplayMediaRequestHandlerHandlerRequest, IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, OpenDialogOptions, Streams } from 'electron';
 import type {
-  AppState, CalendarAddInput, CalendarOutcome, CalendarUpdatePatch, Config, FfmpegBinaryInfo, DetectedMeeting, EffectiveTheme, IpcInvokeMap, IpcSendMap, MacCaptureStrategy, Notes,
+  AppState, CalendarAddInput, CalendarEventRef, CalendarOutcome, CalendarUpdatePatch, Config, FfmpegBinaryInfo, DetectedMeeting, EffectiveTheme, IpcInvokeMap, IpcSendMap, MacCaptureStrategy, Notes,
   NotesPreview, OverlayState, ProcessingProgressStage, RecordingResult, RendererErrorReport, Session, SessionUpdate, TranscriptSegment,
   UpdaterStatus,
 } from './shared';
@@ -164,12 +166,13 @@ async function generateAndStampNotes(
   transcript: TranscriptSegment[],
   config: Config,
   sttInfo: { provider: string; model: string },
-  meetingTitle: string | null | undefined,
+  session: Pick<Session, 'meeting_title' | 'calendar_event'> | null,
   sendProgress?: SendProgress,
 ) {
   const reportProgress = sendProgress ? notesProgressReporter(sendProgress) : null;
   const result = await generateNotes(transcript, config, {
-    meetingTitle: meetingTitle || '',
+    meetingTitle: session?.meeting_title || '',
+    calendarEvent: session?.calendar_event,
     onPreview: (preview) => {
       currentNotesPreview = { sessionId, ...preview };
       sendToRenderer('notes:preview', currentNotesPreview);
@@ -571,6 +574,43 @@ function detectedMeeting() {
   return meetingDetector.activeMeeting();
 }
 
+// sessionId → the calendar match still running for it, which the notes stage waits for briefly.
+const calendarMatches = new Map<string, Promise<void>>();
+const CALENDAR_MATCH_WAIT_MS = 10_000;
+
+/**
+ * Finds the calendar event a recording belongs to and saves it with the meeting. Runs in the
+ * background: a slow or failing calendar never delays or stops a recording.
+ */
+function attachCalendarEvent(sessionId: string, meeting: RecordingMeeting) {
+  const match = (async () => {
+    try {
+      const event = await calendar.findRecordingEvent(meeting);
+      const session = event && db.getSession(sessionId);
+      if (!event || !session) return;
+      const updates: SessionUpdate = { calendar_event: JSON.stringify(event) };
+      // Matched by link, it is this meeting for certain, so it can name it too.
+      const title = sourceMeetingTitle(event.title);
+      if (event.matchedBy === 'link' && title && !session.meeting_title && !session.notes) {
+        updates.title = title;
+        updates.meeting_title = title;
+      }
+      db.updateSession(sessionId, updates);
+      logger.info('Matched the recording to a calendar event', { sessionId, matchedBy: event.matchedBy });
+    } catch (err) {
+      logger.warn('Could not match the recording to a calendar event', { sessionId, error: errorMessage(err) });
+    } finally {
+      calendarMatches.delete(sessionId);
+    }
+  })();
+  calendarMatches.set(sessionId, match);
+}
+
+async function waitForCalendarMatch(sessionId: string) {
+  const match = calendarMatches.get(sessionId);
+  if (match) await Promise.race([match, new Promise((resolve) => setTimeout(resolve, CALENDAR_MATCH_WAIT_MS))]);
+}
+
 // meetingPlatform: set when recording from the meeting-detection prompt, which knows the platform
 // (Google Meet, Zoom, Teams) but rarely the link. Without a link or platform (the app's Record
 // button, the tray), the meeting detection sees supplies them (resolveMeetingSource), unless the
@@ -580,6 +620,7 @@ async function handleStartRecording(
   rawUrl?: string | null,
   rawTitle?: string | null,
   rawPlatform?: string | null,
+  calendarEvent?: CalendarEventRef | null,
 ): Promise<RecordingResult> {
   if (isRecording) return { success: false, error: 'Already recording' };
 
@@ -589,6 +630,7 @@ async function handleStartRecording(
     { meetingUrl: rawUrl, meetingTitle: rawTitle, meetingPlatform: rawPlatform },
     detected,
   );
+  const meeting: RecordingMeeting = { url: meetingUrl, platform: meetingPlatform, event: calendarEvent };
 
   db.createSession({
     id: currentSessionId,
@@ -628,6 +670,7 @@ async function handleStartRecording(
       sendToRenderer('recording:started', { sessionId: currentSessionId });
       broadcastStatus({ type: 'RECORDING_STARTED', sessionId: currentSessionId });
       logger.info('Recording started (renderer capture)', { sessionId: currentSessionId });
+      attachCalendarEvent(currentSessionId, meeting);
       return { success: true, sessionId: currentSessionId };
     }
 
@@ -650,6 +693,7 @@ async function handleStartRecording(
     sendToRenderer('recording:started', { sessionId: currentSessionId });
     broadcastStatus({ type: 'RECORDING_STARTED', sessionId: currentSessionId });
     logger.info('Recording started (FFmpeg fallback)', { sessionId: currentSessionId });
+    attachCalendarEvent(currentSessionId, meeting);
     return { success: true, sessionId: currentSessionId };
   } catch (err) {
     logger.error('Failed to start recording', { error: errorMessage(err) });
@@ -885,11 +929,12 @@ async function processSession(sessionId: string, audioPath: string | null | unde
 
     sendProgress('generating', NOTES_PROGRESS_START);
 
+    await waitForCalendarMatch(sessionId);
     abortIfCancelled();
 
     // Stage 2: LLM notes (60–85%)
     // Read fresh: the meeting may have been renamed while it was being transcribed.
-    const notes = await generateAndStampNotes(sessionId, transcript, config, sttInfo, db.getSession(sessionId)?.meeting_title, sendProgress);
+    const notes = await generateAndStampNotes(sessionId, transcript, config, sttInfo, db.getSession(sessionId), sendProgress);
 
     abortIfCancelled();
     // ...or while the notes were being written.
@@ -1257,8 +1302,8 @@ function registerIpcHandlers() {
     return true;
   });
 
-  ipc.handle('recording:start', (_e, sessionId, meetingUrl, meetingTitle) =>
-    handleStartRecording(sessionId, meetingUrl, meetingTitle)
+  ipc.handle('recording:start', (_e, sessionId, meetingUrl, meetingTitle, calendarEvent) =>
+    handleStartRecording(sessionId, meetingUrl, meetingTitle, null, calendarEvent)
   );
 
   ipc.handle('recording:stop', () => handleStopRecording());
@@ -1471,6 +1516,47 @@ function registerIpcHandlers() {
       logger.error('Failed to rename meeting', { sessionId: id, error: errorMessage(err) });
       return { success: false, error: errorMessage(err) || 'Failed to rename the meeting.' };
     }
+  });
+
+  // Names speakers ("Speaker 1" → "Anil") in the transcript and the notes already written.
+  ipc.handle('session:rename-speakers', (_e, id, names) => {
+    const session = db.getSession(id);
+    if (!session) return { success: false, error: 'Meeting not found.' };
+    if (!names || typeof names !== 'object' || Array.isArray(names)) return { success: false, error: 'Invalid names.' };
+    // A run in progress holds the old transcript and would write notes with the old names.
+    if (busySessionIds().has(id) || currentProcessing?.sessionId === id) {
+      return { success: false, error: 'Wait until this meeting has finished processing, then rename its speakers.' };
+    }
+    if (!Array.isArray(session.transcript) || !session.transcript.length) {
+      return { success: false, error: 'This meeting has no transcript.' };
+    }
+    try {
+      const renamed = applySpeakerNames(session.transcript, session.notes, names);
+      if (!renamed.changed) return { success: true, session };
+      const updates: SessionUpdate = { transcript: JSON.stringify(renamed.transcript) };
+      if (renamed.notes) {
+        // The meeting's own title is never rewritten; one the LLM made up from a label is.
+        const notes = applyMeetingTitle(renamed.notes, session.meeting_title);
+        updates.notes = JSON.stringify(notes);
+        updates.title = notes.meeting_title || notes.title || session.title;
+      }
+      db.updateSession(id, updates);
+      logger.info('Speakers renamed', { sessionId: id });
+      const updated = db.getSession(id);
+      if (!updated) return { success: false, error: 'Meeting not found.' };
+      return { success: true, session: updated };
+    } catch (err) {
+      logger.error('Failed to rename speakers', { sessionId: id, error: errorMessage(err) });
+      return { success: false, error: errorMessage(err) || 'Failed to rename the speakers.' };
+    }
+  });
+
+  ipc.handle('session:remove-calendar-event', (_e, id) => {
+    if (!db.getSession(id)) return { success: false, error: 'Meeting not found.' };
+    db.updateSession(id, { calendar_event: null });
+    const session = db.getSession(id);
+    if (!session) return { success: false, error: 'Meeting not found.' };
+    return { success: true, session };
   });
 
   ipc.handle('session:open-recording', async (_e, sessionId) => {
@@ -1796,7 +1882,7 @@ function registerIpcHandlers() {
 
         sendProgress('generating', NOTES_PROGRESS_START);
 
-        const notes = await generateAndStampNotes(sessionId, transcript, config, { provider: 'none', model: '' }, meetingTitle, sendProgress); // no STT for pasted transcripts
+        const notes = await generateAndStampNotes(sessionId, transcript, config, { provider: 'none', model: '' }, db.getSession(sessionId), sendProgress); // no STT for pasted transcripts
 
         db.updateSession(sessionId, {
           notes:  JSON.stringify(notes),
@@ -2123,6 +2209,8 @@ app.whenReady().then(async () => {
   if (launchedHidden) logger.info('Started at login; staying in the tray');
   else if (relaunchedAfterUpdate) logger.info('Restarted after an automatic update; staying in the tray');
   installDisplayMediaHandler();
+  // Before the window opens: a calendar added while the rest starts must reach the Dashboard too.
+  calendar.init({ onChanged: () => sendToRenderer('calendar:changed') });
   // In the tray there is no window at all: one is made the first time the user opens the app.
   if (!launchedHidden && !relaunchedAfterUpdate) openMainWindow();
   createTray();
@@ -2193,7 +2281,6 @@ app.whenReady().then(async () => {
   if (autoLaunchEnabled !== config.autoLaunch) setConfig('autoLaunch', autoLaunchEnabled);
 
   // "Meeting starting" prompts from the calendars with reminders on.
-  calendar.init({ onChanged: () => sendToRenderer('calendar:changed') });
   startCalendarPoller();
 
   if (config.meetingDetection !== false) applyMeetingDetection(true);

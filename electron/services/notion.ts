@@ -486,7 +486,7 @@ function buildBlocks(
     // Participants
     if ((notes.participants?.length ?? 0) > 0) {
       const partLines = notes.participants!.map((p) => {
-        const nameStr = p.name ? `${p.name} (${p.label})` : p.label;
+        const nameStr = p.name && p.label && p.label !== p.name ? `${p.name} (${p.label})` : p.name || p.label;
         const roleStr = p.role ? ` — ${p.role}` : '';
         const confStr = p.identity_confidence ? ` [${p.identity_confidence}]` : '';
         return `${nameStr}${roleStr}${confStr}`;

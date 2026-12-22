@@ -86,14 +86,41 @@ export interface CalendarEvent {
   description: string;
   /** The link to join, or '' when none was found. */
   meetingLink?: string;
-  /** Google events only. */
   attendeeCount?: number;
+  /** Names of the people invited who haven't declined, never their email addresses. */
+  attendees?: string[];
+  /** The organizer's email address. */
   organizer?: string;
+  organizerName?: string;
+  /** Google events only: the user turned the invitation down. */
+  declined?: boolean;
   status?: string;
   sourceId: string;
   sourceName: string;
   sourceType: CalendarSourceType;
   [key: string]: unknown;
+}
+
+/** Names one event: enough to find it again among the synced ones. */
+export type CalendarEventRef = Pick<CalendarEvent, 'id' | 'uid' | 'start'>;
+
+/** How a recording was matched to its event: Record pressed on it, the same meeting link, or the time. */
+export type CalendarMatch = 'record' | 'link' | 'time';
+
+/** The calendar event a recording belongs to, as saved with the meeting (electron/calendar/event-context.ts). */
+export interface MeetingCalendarEvent {
+  uid: string;
+  title: string;
+  start: string;
+  end: string;
+  /** Names only, never email addresses. */
+  organizer: string;
+  attendees: string[];
+  /** Plain text without links, email addresses or dial-in details. */
+  description: string;
+  /** The name of the calendar it was in. */
+  calendar: string;
+  matchedBy: CalendarMatch;
 }
 
 /** A calendar that failed during `calendar:events`. */

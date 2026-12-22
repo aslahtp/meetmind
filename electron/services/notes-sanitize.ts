@@ -110,6 +110,7 @@ function sanitizeTranscript(transcript: unknown): TranscriptSegment[] {
   const segments = transcript.filter(isObject).map((seg) => {
     if ('text' in seg) seg.text = toText(seg.text) || '';
     if ('speaker' in seg) seg.speaker = toText(seg.speaker);
+    if ('speakerLabel' in seg) seg.speakerLabel = toText(seg.speakerLabel);
     return seg;
   });
   // `text` is a string wherever a segment has one.

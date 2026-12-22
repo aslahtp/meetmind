@@ -56,9 +56,11 @@ const GOOGLE = ics(
   'DTSTART:20261103T150000Z',
   'DTEND:20261103T160000Z',
   'SUMMARY:Guest slot',
-  'ATTENDEE:mailto:a@example.com',
-  'ATTENDEE:mailto:b@example.com',
-  'ORGANIZER:mailto:host@example.com',
+  'ATTENDEE;CN=Anil Kumar;PARTSTAT=ACCEPTED:mailto:a@example.com',
+  'ATTENDEE;CN="Nair, Rahul";PARTSTAT=DECLINED:mailto:b@example.com',
+  'ATTENDEE;CUTYPE=ROOM;CN=Room 4:mailto:room4@example.com',
+  'ATTENDEE;CN=meera.joseph@example.com:mailto:meera.joseph@example.com',
+  'ORGANIZER;CN=Host Person:mailto:host@example.com',
   'END:VEVENT',
 );
 
@@ -141,8 +143,10 @@ describe('parseIcs', () => {
     expect(guest).toMatchObject({
       title: 'Guest slot',
       start: '2026-11-03T15:00:00.000Z',
-      attendeeCount: 2,
+      attendeeCount: 4,
+      attendees: ['Anil Kumar', 'Meera Joseph'],
       organizer: 'host@example.com',
+      organizerName: 'Host Person',
       status: 'confirmed',
       isAllDay: false,
     });
