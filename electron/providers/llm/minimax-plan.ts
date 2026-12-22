@@ -7,31 +7,32 @@ const REGIONS: Record<string, string> = {
 
 export default createOpenAICompatibleLLM(
   {
-    id: 'minimax-token-plan',
-    name: 'MiniMax Token Plan',
+    id: 'minimax-plan',
+    name: 'MiniMax M Plan / Token Plan',
     badge: 'M4',
     icon: 'minimax',
     group: 'open-weight',
-    pricing: 'Pay-per-token, from $0.15 / $0.60 per 1M tokens (M3.1 Flash)',
-    description: "MiniMax's reasoning models with a 1M-token context; M3.1 Flash is among the cheapest capable models.",
+    pricing: 'Subscription with usage limits (M Plan / Token Plan)',
+    description: "For people with a MiniMax M Plan or Token Plan key: subscription models with usage limits, defaulting to DeepSeek Flash (1M context).",
     credentials: [
       {
-        configKey: 'minimaxTokenPlanApiKey',
-        label: 'MiniMax Token Plan key',
+        configKey: 'minimaxPlanApiKey',
+        label: 'MiniMax M Plan / Token Plan key',
         type: 'password',
         placeholder: 'sk-cp-...',
-        link: { href: 'https://platform.minimax.io/user-center/basic-information/interface-key', label: 'MiniMax platform' },
+        link: { href: 'https://platform.minimax.io/console/plan', label: 'MiniMax Plan Details' },
         required: true,
       },
-      regionOption('minimaxTokenPlanRegion', [
+      regionOption('minimaxPlanRegion', [
         ['intl', 'International (api.minimax.io)'],
         ['cn', 'Mainland China (api.minimax.cn)'],
       ], 'Keys from the Chinese platform only work with the China endpoint.'),
     ],
     guide: [
-      { text: 'Go to the MiniMax platform', url: 'https://platform.minimax.io/user-center/basic-information/interface-key' },
-      { text: 'Sign in, add credit and create an API key' },
-      { text: 'Paste the key into the MiniMax API key field' },
+      { text: 'Subscribe to a MiniMax M Plan' },
+      { text: 'Copy the plan key from Plan Details', url: 'https://platform.minimax.io/console/plan' },
+      { text: 'For mainland China, use Plan Details on the China platform', url: 'https://platform.minimax.cn/console/plan' },
+      { text: 'Paste the plan key into the plan key field' },
     ],
     models: [
       { id: 'DeepSeek-Flash', name: 'DeepSeek Flash', badge: 'Flash', description: 'Token Plan small-model slot; fast reasoning on MiniMax M Plan (1M context).' },
@@ -47,8 +48,8 @@ export default createOpenAICompatibleLLM(
   },
   {
     label: 'MiniMax',
-    apiKeyKey: 'minimaxTokenPlanApiKey',
-    baseUrl: regionBaseUrl(REGIONS, 'minimaxTokenPlanRegion'),
+    apiKeyKey: 'minimaxPlanApiKey',
+    baseUrl: regionBaseUrl(REGIONS, 'minimaxPlanRegion'),
     // Temperature is fixed on M3+, and JSON mode isn't documented for the OpenAI endpoint
     // (the prompt still asks for JSON). Reasoning is split out of `content` when the model
     // allows it; any inline <think> block left is stripped by the factory.
