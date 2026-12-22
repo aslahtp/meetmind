@@ -1,10 +1,11 @@
-import type { Config, LLMProvider, Notes, TranscriptSegment } from '../shared';
+import type { Config, LLMProvider, MeetingCalendarEvent, Notes, TranscriptSegment } from '../shared';
 import * as logger from '../providers/shared/log';
 import { llmRegistry } from '../providers';
 import { errorMessage } from '../utils/errors';
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_MD_SYSTEM_PROMPT } from './prompts';
 import { transcriptToText, isMarkdownPrompt, buildUserPrompt, parseNotesResponse, buildNotesPreview, estimateNotesProgress } from './notes-normalize';
 import { applyMeetingTitle } from './meeting-title';
+import { notesContext } from '../calendar/event-context';
 
 // How often the live preview is rebuilt and sent while an LLM streams.
 const PREVIEW_INTERVAL_MS = 100;
@@ -103,6 +104,7 @@ function createPreviewStream({
  * Generate notes for a transcript with the configured LLM, retrying once with
  * the fallback provider/model if the primary fails. `meetingTitle` (already
  * checked by sourceMeetingTitle) is a prompt hint and wins over the LLM's title.
+ * `calendarEvent` is given to the LLM as background unless `config.useCalendarContext` is off.
  * `onPreview({ attempt, provider, model, notes, progress })`, if given, receives
  * the notes streamed so far and an estimate of how much is written; `notes: null`
  * starts each attempt with a clean preview.
@@ -113,13 +115,22 @@ function createPreviewStream({
 async function generateNotes(
   transcript: TranscriptSegment[] | null | undefined,
   config: Partial<Config>,
-  { meetingTitle = '', onPreview }: { meetingTitle?: string; onPreview?: (preview: NotesPreviewUpdate) => void } = {}
+  {
+    meetingTitle = '',
+    calendarEvent = null,
+    onPreview,
+  }: {
+    meetingTitle?: string;
+    calendarEvent?: MeetingCalendarEvent | null;
+    onPreview?: (preview: NotesPreviewUpdate) => void;
+  } = {}
 ) {
   const targets = resolveTargets(config);
   const systemPrompt = resolveSystemPrompt(config);
   const markdown = isMarkdownPrompt(systemPrompt);
   const transcriptText = transcriptToText(transcript);
-  const userPrompt = buildUserPrompt(transcriptText, markdown, meetingTitle);
+  const context = notesContext(meetingTitle, calendarEvent, config.useCalendarContext !== false);
+  const userPrompt = buildUserPrompt(transcriptText, markdown, context.titleHint, context.calendar);
 
   let primaryError: Error | null = null;
   for (let i = 0; i < targets.length; i++) {
@@ -136,6 +147,7 @@ async function generateNotes(
       model,
       transcriptLength: transcriptText.length,
       isFallback: i > 0,
+      calendarContext: !!context.calendar,
     });
 
     onPreview?.({ attempt: i, provider: provider.id, model, notes: null });

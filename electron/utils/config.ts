@@ -39,6 +39,7 @@ interface StoredConfig {
   noteOutputMode?: string;
   promptOutputMode?: string;
   regenerateNotesOnSpeakerRename?: boolean;
+  useCalendarContext?: boolean;
   language?: string;
   enableDiarization?: boolean;
   minSpeakers?: number;
@@ -185,6 +186,11 @@ const schema = {
   regenerateNotesOnSpeakerRename: {
     type: 'boolean',
     default: false,
+  },
+  // The notes model gets the matched calendar event as background (see calendar/event-context.ts).
+  useCalendarContext: {
+    type: 'boolean',
+    default: true,
   },
   meetingDetection: {
     type: 'boolean',
@@ -340,6 +346,7 @@ function getConfig(): Config {
     noteOutputMode:            outMode,
     promptOutputMode:          outMode,
     regenerateNotesOnSpeakerRename: store.get('regenerateNotesOnSpeakerRename') === true,
+    useCalendarContext:        store.get('useCalendarContext') !== false,
     language:                  store.get('language') || 'ml-IN',
     enableDiarization:         store.get('enableDiarization') ?? true,
     minSpeakers:               store.get('minSpeakers') || 1,

@@ -19,6 +19,7 @@ export type SettingsFormKey =
   | 'promptOutputMode'
   | 'noteOutputMode'
   | 'regenerateNotesOnSpeakerRename'
+  | 'useCalendarContext'
   | 'autoLaunch'
   | 'autoCheckUpdates'
   | 'autoInstallUpdates'

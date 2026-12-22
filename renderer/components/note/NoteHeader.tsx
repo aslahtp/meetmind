@@ -11,6 +11,7 @@ import {
   Loader2,
   AlertTriangle,
   Pencil,
+  CalendarCheck,
 } from 'lucide-react';
 import type { Notes, ProviderDescriptors, Session } from '@shared';
 import { IconButton, SegmentedControl, Menu, MenuItem } from '../ui/index';
@@ -18,6 +19,7 @@ import type { MenuTriggerProps, SegmentedOption } from '../ui/index';
 import NotionIcon from '../NotionIcon';
 import { metaText } from './meta';
 import { meetingHostname, sessionPlatform } from '../../lib/platform';
+import { calendarMatchText } from '../../lib/calendar-match';
 import { useApp } from '../../lib/app-context';
 import { providerName } from '../../lib/providers';
 
@@ -36,7 +38,12 @@ function editedLabel(iso: string) {
   return Number.isNaN(d.getTime()) ? 'Edited' : `Edited ${d.toLocaleString()}`;
 }
 
-function metaChips(session: Session, notes: Notes | null, providers: ProviderDescriptors | null) {
+function metaChips(
+  session: Session,
+  notes: Notes | null,
+  providers: ProviderDescriptors | null,
+  onRemoveCalendarEvent?: () => void,
+) {
   const sentiment = notes?.sentiment ? SENTIMENT_LABELS[notes.sentiment] : undefined;
   const hostname = meetingHostname(session.meeting_url);
   const platform = sessionPlatform(session);
@@ -92,6 +99,21 @@ function metaChips(session: Session, notes: Notes | null, providers: ProviderDes
         )}
         {platform.name}
       </span>
+    );
+  }
+  if (session.calendar_event) {
+    chips.push(
+      <button
+        key="calendar"
+        type="button"
+        className="pill-quiet max-w-[280px] hover:text-ink hover:border-ink transition-colors"
+        onClick={onRemoveCalendarEvent}
+        title={`${calendarMatchText(session.calendar_event)} Click to remove it.`}
+        aria-label={`Calendar event: ${session.calendar_event.title}. Remove it from this meeting`}
+      >
+        <CalendarCheck size={14} strokeWidth={1.75} className="flex-shrink-0" aria-hidden="true" />
+        <span className="truncate">{session.calendar_event.title}</span>
+      </button>
     );
   }
   return chips;
@@ -486,15 +508,17 @@ export interface NoteTitleBlockProps {
   aside?: React.ReactNode;
   onRename?: (title: string) => Promise<boolean>;
   renameDisabledReason?: string | null;
+  /** The matched calendar event's pill was clicked. */
+  onRemoveCalendarEvent?: () => void;
 }
 
 export const NoteTitleBlock = forwardRef<HTMLDivElement, NoteTitleBlockProps>(function NoteTitleBlock(
-  { session, notes, title, durationLabel, processingError, aside, onRename, renameDisabledReason },
+  { session, notes, title, durationLabel, processingError, aside, onRename, renameDisabledReason, onRemoveCalendarEvent },
   ref,
 ) {
   const meta = metaText(session, notes, durationLabel);
   const { providers } = useApp();
-  const chips = metaChips(session, notes, providers);
+  const chips = metaChips(session, notes, providers, onRemoveCalendarEvent);
 
   return (
     <div className="pt-32 pb-8">

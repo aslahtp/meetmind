@@ -15,6 +15,7 @@ import { buildNotesMarkdown, parseNotesMarkdown, notesTitle } from './note/copyM
 import { EmptyState, StepBadge, ProgressBar, SaveBar, SegmentedControl } from './ui/index';
 import type { SegmentedControlProps, SegmentedOption } from './ui/index';
 import { useNotesProviderIcon } from './settings/providers/providerIcons';
+import { calendarMatchText } from '../lib/calendar-match';
 import { formatDurationSeconds } from '../lib/format';
 import { useSessionActions } from '../lib/hooks';
 import { isProcessing, PIPELINE_STAGES, STAGE_LABELS, stageIndex } from '../lib/status';
@@ -526,6 +527,26 @@ export default function NoteViewer({ session, onBack, onRefresh }: NoteViewerPro
   // The draft repeats the title as its first heading, so a rename mid-edit would be undone by saving it.
   const renameDisabledReason = dirty ? 'Save or discard your edits first' : null;
 
+  // The organizer isn't always on the guest list; the dialog drops the repeat when they are.
+  const calendarEvent = session.calendar_event;
+  const calendarPeople = calendarEvent ? [calendarEvent.organizer, ...calendarEvent.attendees].filter(Boolean) : undefined;
+
+  const handleRemoveCalendarEvent = async () => {
+    if (!calendarEvent) return;
+    const ok = await confirm({
+      title: 'Remove the calendar event?',
+      message: `${calendarMatchText(calendarEvent)} Without it, regenerated notes no longer use its details. The current notes stay as they are.`,
+      confirmLabel: 'Remove',
+    });
+    if (!ok) return;
+    const result = await window.meetmind.sessions.removeCalendarEvent(session.id);
+    if (!result.success) {
+      addToast(result.error || 'Couldn’t remove the calendar event.', 'error');
+      return;
+    }
+    await onRefresh?.();
+  };
+
   // Names the speakers in the transcript and the notes; Settings can also have the notes rewritten.
   const regeneratesOnRename = !!config?.regenerateNotesOnSpeakerRename && !!savedNotes;
   const handleRenameSpeakers = async (names: SpeakerNames) => {
@@ -649,6 +670,7 @@ export default function NoteViewer({ session, onBack, onRefresh }: NoteViewerPro
             processingError={processingError}
             onRename={handleRename}
             renameDisabledReason={renameDisabledReason}
+            onRemoveCalendarEvent={handleRemoveCalendarEvent}
             aside={showModeToggle && <SegmentedControl {...modeToggle} revealIcon />}
           />
           {activeTab === 'summary' && (
@@ -713,6 +735,7 @@ export default function NoteViewer({ session, onBack, onRefresh }: NoteViewerPro
                 <RenameSpeakersDialog
                   transcript={normalizedTranscript}
                   notes={savedNotes}
+                  attendees={calendarPeople}
                   regenerates={regeneratesOnRename}
                   onClose={() => setRenamingSpeakers(false)}
                   onSave={handleRenameSpeakers}

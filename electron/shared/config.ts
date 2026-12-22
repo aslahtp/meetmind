@@ -135,6 +135,8 @@ export interface Config extends ProviderConfigFields {
   promptOutputMode: string;
   /** Write the notes again after speakers are renamed, instead of only replacing the names in them. */
   regenerateNotesOnSpeakerRename: boolean;
+  /** Give the notes model the matched calendar event: title, time, names of the people invited, description. */
+  useCalendarContext: boolean;
   language: string;
   enableDiarization: boolean;
   minSpeakers: number;

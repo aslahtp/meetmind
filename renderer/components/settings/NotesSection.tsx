@@ -99,10 +99,22 @@ export default function NotesSection({ form, onChange, defaultSystemPrompt, defa
       </SettingsGroup>
 
       <SettingsGroup
-        title="Speakers"
-        description="How a meeting’s notes follow the names you give its speakers."
+        title="Names and context"
+        description="What else the notes know about a meeting, besides its transcript."
         icon={<Users size={20} strokeWidth={1.75} className="text-ink" />}
       >
+        <SettingRow
+          label="Use calendar details"
+          description="When a recording matches an event in your calendars, the event’s title, time, description and the names of the people invited are sent to your notes provider with the transcript. Links, phone numbers and email addresses are left out."
+          htmlFor="use-calendar-context"
+        >
+          <Switch
+            id="use-calendar-context"
+            label="Use calendar details"
+            checked={!!form.useCalendarContext}
+            onChange={(v: boolean) => onChange('useCalendarContext', v)}
+          />
+        </SettingRow>
         <SettingRow
           label="Regenerate notes after renaming speakers"
           description="Off: the names are replaced in the notes as they are, at once and for free. On: the model also writes the notes again, which replaces your edits to them."

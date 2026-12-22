@@ -166,12 +166,13 @@ async function generateAndStampNotes(
   transcript: TranscriptSegment[],
   config: Config,
   sttInfo: { provider: string; model: string },
-  meetingTitle: string | null | undefined,
+  session: Pick<Session, 'meeting_title' | 'calendar_event'> | null,
   sendProgress?: SendProgress,
 ) {
   const reportProgress = sendProgress ? notesProgressReporter(sendProgress) : null;
   const result = await generateNotes(transcript, config, {
-    meetingTitle: meetingTitle || '',
+    meetingTitle: session?.meeting_title || '',
+    calendarEvent: session?.calendar_event,
     onPreview: (preview) => {
       currentNotesPreview = { sessionId, ...preview };
       sendToRenderer('notes:preview', currentNotesPreview);
@@ -933,7 +934,7 @@ async function processSession(sessionId: string, audioPath: string | null | unde
 
     // Stage 2: LLM notes (60–85%)
     // Read fresh: the meeting may have been renamed while it was being transcribed.
-    const notes = await generateAndStampNotes(sessionId, transcript, config, sttInfo, db.getSession(sessionId)?.meeting_title, sendProgress);
+    const notes = await generateAndStampNotes(sessionId, transcript, config, sttInfo, db.getSession(sessionId), sendProgress);
 
     abortIfCancelled();
     // ...or while the notes were being written.
@@ -1881,7 +1882,7 @@ function registerIpcHandlers() {
 
         sendProgress('generating', NOTES_PROGRESS_START);
 
-        const notes = await generateAndStampNotes(sessionId, transcript, config, { provider: 'none', model: '' }, meetingTitle, sendProgress); // no STT for pasted transcripts
+        const notes = await generateAndStampNotes(sessionId, transcript, config, { provider: 'none', model: '' }, db.getSession(sessionId), sendProgress); // no STT for pasted transcripts
 
         db.updateSession(sessionId, {
           notes:  JSON.stringify(notes),
