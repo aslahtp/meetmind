@@ -5,6 +5,7 @@
 
 import { createNoiseGate } from './lib/noiseGate';
 import { errorMessage } from './lib/errors';
+import { systemAudioOptions } from './lib/systemAudio';
 import type { CaptureStartOptions } from '@shared';
 
 const bridge = window.meetmindCapture;
@@ -55,7 +56,7 @@ function releaseAll() {
 // WASAPI, Linux PulseAudio) this fails so main falls back; otherwise the mic is recorded alone.
 async function openSystemStream(requireSystemAudio: boolean): Promise<MediaStream | null> {
   try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    const stream = await navigator.mediaDevices.getDisplayMedia(systemAudioOptions(bridge.platform));
     stream.getVideoTracks().forEach((t) => t.stop());
     if (stream.getAudioTracks().length > 0) return stream;
     stream.getTracks().forEach((t) => t.stop());

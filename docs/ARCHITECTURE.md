@@ -466,6 +466,10 @@ never on macOS. If the page then gets no system audio (the request is refused, o
 has no audio track), it fails, so main falls back to 4.2; otherwise it records the microphone
 alone and main shows a warning (`recording:warning`).
 
+On Linux the page asks for system audio with `autoGainControl: false` (`renderer/lib/systemAudio.ts`,
+also used by "Test system audio"). The loopback there is a PulseAudio monitor, and Chromium's gain
+control turned its volume down as if it were a microphone, leaving a near-silent recording.
+
 ### 4.2 Fallback path: direct ffmpeg capture (Windows and Linux)
 
 If the capture window fails to start, `handleStartRecording()` in `main.ts` falls back to a direct
@@ -1433,6 +1437,7 @@ Current coverage is pure logic only:
 | `tests/macPermissions.test.tsx` | Server-renders the macOS Permissions card (`renderer/components/settings/MacPermissions.tsx`), which can't be seen in the Windows dev app |
 | `tests/mainWindowLifecycle.test.ts` | Main window lifecycle (`electron/window/main-window-lifecycle.ts`): created on demand, retired in the tray (kept with unsaved edits), reload → new window → give up, the repair limit, stale events, and the health-check verdict and blank-capture test |
 | `tests/notesSanitize.test.ts` | Type guards for notes and transcripts (`electron/services/notes-sanitize.ts`), and that wrongly typed notes render as the notes page and as Markdown |
+| `tests/systemAudio.test.ts` | How system audio is requested per OS (`renderer/lib/systemAudio.ts`) |
 | `tests/noiseGate.test.ts` | The microphone meter's noise gate (`renderer/lib/noiseGate.ts`): a steady background shows nothing, speech above it shows, also through long talking |
 | `tests/errorBoundary.test.tsx` | The error boundary's fallback state and both recovery screens (`renderer/components/ErrorBoundary.tsx`) |
 

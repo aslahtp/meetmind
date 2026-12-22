@@ -26,6 +26,7 @@ Chronological log of notable changes to the project. Newest first. This is a hum
 
 - Notion pages no longer list a participant as "Anil (Anil)" when the name and the speaker label are the same.
 - A calendar added in the first moments after MeetMind starts now shows on the Dashboard at once.
+- **Linux**: system audio no longer records as near silence after automatic gain control turned the output's monitor volume down (seen with PulseAudio).
 
 ## [4.22.0] - 2026-12-11
 

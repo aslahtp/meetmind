@@ -3,6 +3,8 @@
 
 import type { MacCaptureStrategy } from '@shared';
 import { errorMessage } from './errors';
+import { OS } from './os';
+import { systemAudioOptions } from './systemAudio';
 
 /** What one test heard: `peak` (0–1) and whether the stream `ended`, or why it could not run. */
 export interface AudioTestResult {
@@ -40,7 +42,7 @@ export async function runCaptureTest(strategy: MacCaptureStrategy): Promise<Audi
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
   try {
-    stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    stream = await navigator.mediaDevices.getDisplayMedia(systemAudioOptions(OS));
     stream.getVideoTracks().forEach((t) => t.stop());
     const track = stream.getAudioTracks()[0];
     if (!track) return { error: 'No system audio track (permission denied?)' };
