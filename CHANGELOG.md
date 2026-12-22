@@ -6,6 +6,12 @@ updated: 2026-12-22
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
 
+## [4.23.1] - 2026-12-22
+
+### Changed
+
+- **macOS (Intel)**: FFmpeg 9.0.2 is downloaded from a copy in MeetMind's own GitHub releases, since its publisher stops making Intel builds in January 2027; the files and their checksums are the same.
+
 ## [4.23.0] - 2026-12-22
 
 ### Added

@@ -522,8 +522,9 @@ installer and `scripts/fetch-ffmpeg.ts`, which stages the binaries for CI and re
 - **macOS**: per-architecture release builds from
   [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de/) (static, Developer ID signed), one zip
   per tool. The in-app installer puts them in `userData/ffmpeg/`, never inside the app bundle,
-  whose signature it would break. Intel release builds there end in January 2027, so the pinned
-  x64 zips need mirroring before then (see [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)).
+  whose signature it would break. Intel release builds there end in January 2027, so the x64 zips
+  are downloaded from an unchanged copy in this repo's `ffmpeg-mac-x64-9.0.2` release, which must
+  never be deleted or marked as the latest release (see [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)).
 - **Linux**: a GPL static build of the 9.0 release branch from
   [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (glibc 2.28+, with PulseAudio input
   and libopus), one `.tar.xz` with both executables. It is the last build of a month, which BtbN
@@ -1120,7 +1121,7 @@ PDF is controlled by `pdfIncludeTranscript` (default off).
 | ICS calendar feeds | Optional upcoming meetings and reminders (Google, Outlook, Apple, Proton…) | The private subscription URL itself | `electron/calendar/ics.ts` (`fetch`), parsed by `ical.js` |
 | GitHub Releases | Auto-update distribution | none (public releases) | `electron-updater`, configured in `electron-builder.yml` |
 | GyanD/codexffmpeg (gyan.dev builds) | Windows FFmpeg binaries | none | Pinned + SHA-256 verified in `electron/audio/ffmpeg-sources.ts`, used by `scripts/fetch-ffmpeg.ts` (bundled build) and `ffmpeg:install` |
-| ffmpeg.martin-riedl.de | macOS FFmpeg binaries (arm64 + x64) | none | Pinned + SHA-256 verified in `electron/audio/ffmpeg-sources.ts`, used by `scripts/fetch-ffmpeg.ts` (bundled build) and `ffmpeg:install` |
+| ffmpeg.martin-riedl.de | macOS FFmpeg binaries (arm64; the x64 ones are mirrored in this repo's `ffmpeg-mac-x64-9.0.2` release) | none | Pinned + SHA-256 verified in `electron/audio/ffmpeg-sources.ts`, used by `scripts/fetch-ffmpeg.ts` (bundled build) and `ffmpeg:install` |
 | BtbN/FFmpeg-Builds (GitHub releases) | Linux x64 FFmpeg binaries (GPL static build with PulseAudio input) | none | Pinned + SHA-256 verified in `electron/audio/ffmpeg-sources.ts`, used by `scripts/fetch-ffmpeg.ts` (bundled build) and `ffmpeg:install` |
 | Sigstore (via `actions/attest`) | Signed build-provenance attestations for release files | GitHub OIDC (release workflow only) | `attest` job in `release.yml` |
 
@@ -1475,8 +1476,8 @@ includes a Markdown round-trip bug where a fenced code block inside a list-based
 (Action Items, Participants, Notable Mentions, or a topic's Options Discussed/Open Questions)
 gets flattened into extra list items on save, because the list-line parser in
 `copyMarkdown.ts` does not track code-fence state independently of the section splitter that
-does track it, and the pinned Intel Mac FFmpeg downloads, whose host stops publishing Intel builds
-in January 2027 and which need mirroring before a removal breaks releases.
+does track it, and FFmpeg on Intel Macs, which stays at 9.0.2 because its publisher stops making
+Intel builds in January 2027.
 
 Structural limitations, by design rather than oversight:
 
