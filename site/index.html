@@ -97,6 +97,8 @@
           "Automatic meeting detection for Google Meet, Zoom and Teams with a floating record prompt (Windows and Linux)",
           "Optional Chrome extension for Google Meet and Zoom",
           "Calendar reminders to start recording from up to 5 calendars: any ICS link (Google, Outlook, Apple iCloud) or a Google account",
+          "Notes that use the matched calendar event's agenda and invited names, without email addresses or links",
+          "Rename speakers once for the transcript, notes, action items, PDF and Notion",
           "Notion sync",
           "PDF and Markdown export",
           "Local SQLite storage, no account or bot"
@@ -2725,7 +2727,8 @@
             <h3>Your choice of speech-to-text</h3>
             <p>12 engines, each with a model picker: Google Cloud Speech-to-Text v1/v2, Azure AI Speech, OpenAI, Mistral
               Voxtral, AssemblyAI, Deepgram, ElevenLabs Scribe, Speechmatics, Gladia, Rev.ai, Sarvam AI and Groq Whisper.
-              Speaker labels on all but Groq Whisper (OpenAI through its diarize model).</p>
+              Speaker labels on all but Groq Whisper (OpenAI through its diarize model); rename "Speaker 1" once and the
+              transcript, notes and action items follow.</p>
             <div class="chips">
               <span class="chip"><svg class="logo" style="--brand:#566DE8" aria-hidden="true">
                   <use href="#l-assemblyai" />
@@ -2828,9 +2831,10 @@
             <div class="tile" aria-hidden="true"><svg class="icon">
                 <use href="#i-calendar" />
               </svg></div>
-            <h3>Calendar reminders</h3>
+            <h3>Calendar reminders and context</h3>
             <p>Add up to five calendars by pasting their ICS link, with no API keys, or sign in with Google. See upcoming
-              meetings on the dashboard and get a prompt to start recording when one begins.</p>
+              meetings on the dashboard, get a prompt to start recording when one begins, and give the notes the agenda and the
+              names of the people invited.</p>
             <div class="chips">
               <span class="chip"><svg class="logo" style="--brand:#4285F4" aria-hidden="true">
                   <use href="#l-gcal" />
@@ -3019,7 +3023,9 @@
                   <use href="#i-sparkles" />
                 </svg></span><span class="eyebrow">Transcript</span></div>
             <strong>Gemini, Claude, OpenAI and more</strong>
-            <p>Turns the transcript into minutes and action items. With Ollama or LM Studio, this step stays on your PC.</p>
+            <p>Turns the transcript into minutes and action items. If you connect a calendar, the event's agenda and invited
+              names go along, never email addresses; one switch turns that off. With Ollama or LM Studio, this step
+              stays on your PC.</p>
             <div class="logos" aria-hidden="true">
               <svg class="logo" style="--brand:#8E75B2">
                 <use href="#l-gemini" />
@@ -3294,6 +3300,9 @@
                 account: audio is sent only to the speech-to-text provider you choose, and the transcript only to
                 the note-generation provider you choose (such as Gemini, Claude, OpenAI or Groq), using your own API
                 keys; with a local Ollama or LM Studio model the transcript is not sent anywhere for notes.
+                If you connect a calendar, the matched event's title, time, organizer, description and invited names
+                go to the notes provider too (never email addresses, links or phone numbers), and a setting turns
+                that off.
                 Settings › Storage shows how much space recordings take and can delete old recordings
                 automatically, keeping their notes and transcripts.</p>
             </div>

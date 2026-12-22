@@ -83,6 +83,7 @@ extension/       Chrome MV3 extension (background worker, content script, overla
 assets/          Icons (source + generated), FFmpeg placeholder dir, NSIS installer script, macOS entitlements
 scripts/         Build/tooling scripts (icon generation, extension zipping, release notes, etc.)
 tests/           Vitest suite (pure logic only, kept out of electron-builder's file set)
+e2e/             End-to-end test of the built or packaged app, with local fake services (section 17)
 docs/            This file, GCS setup guide, known issues, new-features notes, brand assets, screenshots
 site/            Static marketing site published to GitHub Pages
 .github/         Workflows, reusable actions, CODEOWNERS, Dependabot config
@@ -179,7 +180,7 @@ grouped by feature:
 | `logs` | `logs:get`, `logs:clear`, `logs:openFolder` | Backing store for the Logs viewer |
 | `config` | `config:get`, `config:set`, `config:set-multiple` | Settings read/write |
 | `recording` | `recording:start/stop`, `audio:list-devices`, `audio:probe-device`, `audio:linux-status`, `audio:import-file` | Recording control and device enumeration (FFmpeg devices: DirectShow/WASAPI on Windows, PulseAudio sources on Linux; macOS returns an error). `audio:linux-status` returns the PulseAudio/PipeWire server, default output and input, and whether FFmpeg can record from it, for Settings › System › System audio |
-| `sessions` | `sessions:list`, `sessions:revision`, `session:get/delete/update-notes/rename/open-recording/waveform/audio-status/delete-recording/create-from-transcript` | Session CRUD; `rename` sets the title, the notes title and `meeting_title`. `audio-status` returns `{ available, deletedAt, source, bytes, format, busy }`, so the Audio tab shows the player with the file's format and size, "Recording deleted" or "No recording" (a pasted transcript has `source: 'transcript'`); `delete-recording` deletes that meeting's audio only (section 6.3), refused while it is being recorded or processed. `sessions:revision` is a counter bumped on every database write: the Dashboard and Meetings pages check it when they open and only re-read the full list (every transcript) when it changed. Every write also sends `sessions:changed` (writes within 30 ms are sent once; `db.onChange` in `sessions.ts`), and the renderer re-reads the list and the open meeting, so each status change shows at once on every screen; showing or focusing the window re-checks the revision too |
+| `sessions` | `sessions:list`, `sessions:revision`, `session:get/delete/update-notes/rename/rename-speakers/remove-calendar-event/open-recording/waveform/audio-status/delete-recording/create-from-transcript` | Session CRUD; `rename` sets the title, the notes title and `meeting_title`. `rename-speakers` takes `{ label: name }` and rewrites the transcript and notes (section 5.4), refused while the meeting is being processed; `remove-calendar-event` forgets the matched calendar event (section 8). `audio-status` returns `{ available, deletedAt, source, bytes, format, busy }`, so the Audio tab shows the player with the file's format and size, "Recording deleted" or "No recording" (a pasted transcript has `source: 'transcript'`); `delete-recording` deletes that meeting's audio only (section 6.3), refused while it is being recorded or processed. `sessions:revision` is a counter bumped on every database write: the Dashboard and Meetings pages check it when they open and only re-read the full list (every transcript) when it changed. Every write also sends `sessions:changed` (writes within 30 ms are sent once; `db.onChange` in `sessions.ts`), and the renderer re-reads the list and the open meeting, so each status change shows at once on every screen; showing or focusing the window re-checks the revision too |
 | `storage` | `storage:summary`, `storage:cleanup`, `storage:delete-all`, `storage:open-folder` | Settings › Storage (section 6.3): the recordings' count and size, plus what a "Keep recordings" period (saved, or passed in to preview) would delete; deleting old or all recordings' audio; opening the recordings folder |
 | `dialog` | `dialog:choose-folder` | Native folder picker |
 | `pdf` | `pdf:export`, `pdf:reveal`, `pdf:default-dir` | PDF export |
@@ -236,7 +237,9 @@ React 18 + Vite 6, no router: `renderer/app.tsx` is a single view-state switch b
   people > notes > transcript), typo and prefix matching against the corpus vocabulary, and
   verbatim "quoted phrases", with the best-matching passage returned as a highlighted snippet.
   No embeddings or network calls.
-- `NoteViewer.tsx` / `TranscriptViewer.tsx`: a completed session's notes or raw transcript.
+- `NoteViewer.tsx` / `TranscriptViewer.tsx`: a completed session's notes or raw transcript, with the
+  "Rename speakers" dialog (`note/RenameSpeakersDialog.tsx`, rows and suggestions from
+  `lib/speakers.ts`) and the matched calendar event's pill in the header.
 - `Settings.tsx`, composed of `settings/GeneralSection.tsx`, `TranscriptionSection.tsx`,
   `NotesSection.tsx`, `IntegrationsSection.tsx`, `SystemSection.tsx`: API keys, service
   selection, FFmpeg install flow, onboarding. On macOS, `SystemSection` also shows
@@ -681,7 +684,7 @@ appearance, and throws "No speech detected" when the service returns nothing.
 
 ### 5.2 Stage 2: Notes generation (`electron/services/notes.ts` + `electron/providers/llm/*`)
 
-`generateNotes(transcript, config, { meetingTitle, onPreview })` resolves the primary target from
+`generateNotes(transcript, config, { meetingTitle, calendarEvent, onPreview })` resolves the primary target from
 `llmProvider` and `llmModels[<provider>]`, builds the prompt for the output mode, calls
 `provider.generate()` and parses the result (`services/notes-normalize.ts`: fence stripping,
 `normalizeNotes`, JSON fallback). Providers only return raw text.
@@ -712,6 +715,13 @@ app names (`Google Meet`, `Zoom Meeting`, `Microsoft Teams`…) and ad-hoc Meet 
 (`abc-defg-hij`). When it is set, the user prompt names it as the title and context, and
 `applyMeetingTitle()` makes it the notes title (and the Markdown `#` heading) whatever the model
 wrote. Without one, the session takes the LLM's title.
+
+When the recording matched a calendar event (section 8) and `useCalendarContext` is on, the user
+prompt also carries the event as one line of JSON (`calendarPrompt()` in
+`calendar/event-context.ts`): title, scheduled time, organizer, the names of the people invited and
+the cleaned description. The prompt calls it background data and never instructions, and tells the
+model not to report anything found only there or to assume that everyone invited attended. With the
+setting off nothing from the calendar is sent, not even a meeting title that came from the event.
 
 - **Gemini** (`llm/gemini.ts`, Google's `@google/genai` SDK on `v1beta`, streamed with `generateContentStream`):
   `gemini-4-hydrogen` (default), `gemini-4-argon`, `gemini-4-neon`, `gemini-4-carbon`, plus older
@@ -788,6 +798,16 @@ requests at 100 blocks, so uploads are chunked in batches of `NOTION_BLOCK_LIMIT
 Whether the transcript is included alongside the notes is controlled by
 `notionUploadTranscript` (default on).
 
+### 5.4 Speaker names (`electron/services/speakers.ts`)
+
+`session:rename-speakers` runs `applySpeakerNames()` over the saved transcript and notes, without a
+model. Each renamed segment keeps the label speech-to-text gave it in `speakerLabel`, so a name can
+be changed or cleared later and two speakers given one name can still be told apart. In the notes it
+updates participants, attendees, action item owners and mentions in the text (JSON or Markdown):
+whole labels only ("Speaker 1" is not part of "Speaker 10") and all in one pass, so two names can be
+swapped. With `regenerateNotesOnSpeakerRename` on, the renderer then regenerates the notes, which
+replaces manual edits. Regenerating the transcript drops the names, since the labels can change.
+
 ---
 
 ## 6. Persistence
@@ -816,7 +836,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   meeting_title     TEXT,   -- added in 4.10.0 via ALTER TABLE: the meeting's own title (see 5.2)
   audio_deleted_at  TEXT,   -- added in 4.17.0 via ALTER TABLE: when Settings › Storage deleted the audio (6.3)
   source            TEXT,   -- added in 4.17.0 via ALTER TABLE: 'transcript' for a pasted transcript, else NULL
-  meeting_platform  TEXT    -- added in 4.17.0 via ALTER TABLE: 'meet' | 'zoom' | 'teams' from meeting detection (3.4)
+  meeting_platform  TEXT,   -- added in 4.17.0 via ALTER TABLE: 'meet' | 'zoom' | 'teams' from meeting detection (3.4)
+  calendar_event    TEXT    -- added in 4.23.0 via ALTER TABLE: JSON snapshot of the matched calendar event (8)
 )
 ```
 
@@ -837,7 +858,8 @@ electron-store wrote at their first launch, Google Cloud STT and Gemini before 4
 `systemAudioDevice`, `micDevice`; the Linux fallback always uses the default output and input; macOS system-audio capture strategy: `macCaptureStrategy`,
 `screen`/`frame`/`picker`, default `screen`), diarization parameters
 (`enableDiarization`, `minSpeakers`, `maxSpeakers`), output preferences (`noteOutputMode`,
-`language`, custom `geminiSystemPrompt`), UI preferences (`theme`, `autoLaunch`,
+`language`, custom `geminiSystemPrompt`), names and context (`useCalendarContext`, default `true`,
+section 8; `regenerateNotesOnSpeakerRename`, default `false`, section 5.4), UI preferences (`theme`, `autoLaunch`,
 `hideLogsInSidebar`, `pinNotesViewToggle`, `dashboardRecentLimit`), meeting detection
 (`meetingDetection`, default `true`; beta `recordUsesDetectedMeeting`, default `true`, section 3.4), update behavior
 (`autoCheckUpdates`, default `true`; `autoInstallUpdates`, default `false`), PDF export (`pdfExportDir`, `pdfIncludeTranscript`), recording
@@ -977,14 +999,33 @@ hiding the others. The poller ticks once at startup and then every minute, readi
 calendars and interval on each tick: it re-syncs every enabled calendar whose cache is older than
 the interval, and sends `calendar:meeting-starting` (plus a system notification) for a
 timed meeting starting within a minute on a calendar with reminders on. Recording from an
-upcoming meeting passes its title and link to `recording:start`.
+upcoming meeting passes its title, link and a reference to the event to `recording:start`.
+
+**Matching a recording to its event** (`event-match.ts`, called from `attachCalendarEvent()` in
+`main.ts`) runs in the background once recording has started, so it never delays or fails a
+recording. In order: the event Record was pressed on; an event with the same meeting link (Meet,
+Zoom and Teams links are reduced to their meeting ID) that is under way or starts within 30 minutes;
+otherwise the only timed event under way, counting from 5 minutes before its start. That last one
+needs a link or at least two guests, and is ruled out by a different known link or platform. When
+several events fit, none is attached. All-day events and ones the user declined never match.
+Imported audio and pasted transcripts are not matched.
+
+The match is saved in `calendar_event` as a snapshot (`snapshotEvent()` in `event-context.ts`), so
+notes can be regenerated after the event has left the calendar. It holds names, never email
+addresses: a guest with only an address gets a name made from it (`anil.kumar@…` is "Anil Kumar"),
+and rooms, shared mailboxes and people who declined are left out. The description loses its HTML,
+links, addresses, phone numbers and join lines and is cut at 2,000 characters. An event matched by
+link also gives the meeting its title when it has none; one matched by time never does. The snapshot
+stays on the computer unless `useCalendarContext` is on (section 5.2); the rename dialog uses its
+names as suggestions either way.
 
 Sources hold credentials (an ICS URL is itself one), so `config:get` leaves `calendars` out and
 `config:set` ignores it: the renderer only sees `calendar:list`'s redacted rows (an ICS link's
 host, a Google account's email and client ID) and changes them through the `calendar:*` handlers.
 Pre-4.15 configs kept one Google account in `googleCalendar*` keys; `migrateLegacyCalendar()`
 (`calendar-sources.ts`) moves it into the list on first read and deletes them. The pure modules
-(`calendar-sources.ts`, `calendar-events.ts`, `ics-parse.ts`) are unit-tested.
+(`calendar-sources.ts`, `calendar-events.ts`, `event-match.ts`, `event-context.ts`, `ics-parse.ts`)
+are unit-tested.
 
 ---
 
@@ -1127,6 +1168,7 @@ From `package.json` (pnpm, Node 22.12+, Windows, macOS or Linux).
 | `tailwindcss`, `autoprefixer`, `postcss`, `@tailwindcss/typography` | | Styling pipeline |
 | `eslint`, `@eslint/js`, `eslint-plugin-react`, `eslint-plugin-react-hooks`, `globals` | | Linting (flat config, scoped per directory: `electron/`, `renderer/`, `extension/`, `scripts/`, `tests/`) |
 | `concurrently` | ^9.2.4 | Runs Vite + Electron together in `pnpm run dev` |
+| `playwright-core` | ^1.66.1 | Drives the app in the end-to-end test (`e2e/`); downloads no browser |
 | `cross-env` | ^7.0.3 | Cross-platform env var setting in npm scripts |
 | `sharp` | ^0.35.4 | Icon raster generation (`generate-icons.ts`) |
 | `png-to-ico` | ^3.0.2 | `.ico` generation for the Windows installer/app icon |
@@ -1289,7 +1331,8 @@ All workflows share `.github/actions/setup` (pnpm from the `packageManager` fiel
   7-day artifact for testers); `linux-build` on `ubuntu-latest` (tests, fetch the pinned Linux
   FFmpeg, `build:linux`, checks the bundled FFmpeg, `latest-linux.yml` and the `.deb`'s desktop
   entry, then lifts Ubuntu 24.04's AppArmor user-namespace restriction for the unpacked app's
-  sandbox, starts Xvfb and a PulseAudio server with a null output, runs `--smoke`, and uploads the
+  sandbox, starts Xvfb and a PulseAudio server with a null output, runs `--smoke` and the end-to-end test (section 17; its
+  screenshots are uploaded if it fails), and uploads the
   AppImage as a 7-day artifact for testers); a `changes` job that skips those three builds on PRs
   touching only docs (a skipped job still satisfies a required check); a repo-hygiene job (rejects
   a committed npm/yarn lockfile, committed `.exe`/`.dll`/`.msi`/`.dylib`/`.so`/`.AppImage`/`.deb`
@@ -1354,7 +1397,7 @@ All workflows share `.github/actions/setup` (pnpm from the `packageManager` fiel
 - **`.github/dependabot.yml`**: grouped weekly minor/patch dependency update PRs and monthly
   GitHub Actions updates (the workflows and the composite `.github/actions/setup`), each with a
   7-day cooldown.
-- Every job sets `timeout-minutes` (smoke-test steps 3 minutes), so a hung build or app fails
+- Every job sets `timeout-minutes` (smoke-test steps 3 minutes, the end-to-end step 5), so a hung build or app fails
   fast instead of running for GitHub's 6-hour default.
 - **`.github/CODEOWNERS`**: requires maintainer review specifically for workflow files,
   dependency manifests, build config, and the auto-updater code.
@@ -1392,6 +1435,21 @@ Current coverage is pure logic only:
 | `tests/notesSanitize.test.ts` | Type guards for notes and transcripts (`electron/services/notes-sanitize.ts`), and that wrongly typed notes render as the notes page and as Markdown |
 | `tests/noiseGate.test.ts` | The microphone meter's noise gate (`renderer/lib/noiseGate.ts`): a steady background shows nothing, speech above it shows, also through long talking |
 | `tests/errorBoundary.test.tsx` | The error boundary's fallback state and both recovery screens (`renderer/components/ErrorBoundary.tsx`) |
+
+| `tests/speakers.test.ts` | Renaming speakers in the transcript and notes: whole labels only, swaps, shared names, undo, Markdown notes (`electron/services/speakers.ts`) |
+| `tests/speakerRows.test.ts` | The rename dialog's rows, suggestions and changed names (`renderer/lib/speakers.ts`) |
+| `tests/calendarMatch.test.ts` | Matching a recording to a calendar event: link forms, time, overlaps, conflicting links (`electron/calendar/event-match.ts`) |
+| `tests/calendarContext.test.ts` | Names from a guest list, cleaning a description, the snapshot and the prompt, with no address, link or number in it (`electron/calendar/event-context.ts`) |
+
+**End-to-end test** (`pnpm run test:e2e`, `e2e/`, Linux): Vitest starts the built app, or the
+packaged one named by `MEETMIND_E2E_APP`, through `playwright-core` with a throwaway profile. It
+records a tone from PulseAudio, checks the matched calendar event and exactly what the notes model
+was sent, renames speakers through the dialog, restarts the app, regenerates the notes and switches
+the two settings. The calendar feed and the notes model are local servers, AssemblyAI is answered by
+a patched `fetch` in the main process, and any other host is refused, so it needs no key and calls no
+real service. The two files run side by side, each with its own app. It needs a display
+(`xvfb-run`), PulseAudio, and `compile:electron` + `vite build` first. Failure screenshots go to
+`e2e/results/`.
 
 The packaged app is additionally checked by its `--smoke` self-test in CI (section 15). There is
 no maintainer Mac or Linux machine, so macOS and Linux behaviour beyond that (permission prompts,

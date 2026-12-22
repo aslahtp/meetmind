@@ -1,10 +1,31 @@
 ---
 tags: [meta, changelog]
-updated: 2026-12-11
+updated: 2026-12-22
 ---
 # Changelog
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
+
+## [4.23.0] - 2026-12-22
+
+### Added
+
+- **Rename speakers**: the Transcript tab names every speaker for the whole meeting. The names replace the labels in the transcript, participants, action item owners and the text of the notes, and so in the PDF, Markdown copy, search and Notion; clearing a name brings its label back.
+- **Rename speakers**: names of the people invited are suggested when the meeting matched a calendar event.
+- **Settings › Notes**: "Regenerate notes after renaming speakers" (off by default) also has the model write the notes again with the new names.
+- **Calendar context**: a recording is matched to its calendar event, by the event it was started from, the meeting link, or the only meeting on the calendar at that time. The meeting page shows the event and can remove it.
+- **Calendar context**: the matched event's title, time, organizer, description and the names of the people invited are sent to your notes provider with the transcript, to help it get names and terms right. Email addresses, links, phone numbers and join details are left out.
+- **Settings › Notes**: "Use calendar details" (on by default) turns that off, so nothing from the calendar is sent.
+
+### Changed
+
+- A recording matched to a calendar event by its link takes the event's title when it has none of its own.
+- Regenerating a transcript says that it clears the speaker names, since the labels can change.
+
+### Fixed
+
+- Notion pages no longer list a participant as "Anil (Anil)" when the name and the speaker label are the same.
+- A calendar added in the first moments after MeetMind starts now shows on the Dashboard at once.
 
 ## [4.22.0] - 2026-12-11
 

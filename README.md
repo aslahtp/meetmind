@@ -94,6 +94,8 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
 - **Automatic meeting detection** (Windows and Linux; macOS coming later): when Google Meet, Zoom or Microsoft Teams starts using your microphone, a floating overlay offers to record, then shows the timer, a "Meeting ended?" prompt and processing status. No browser extension needed.
 - **Optional Google Meet and Zoom extension**: a floating overlay inside the Chrome tab with one-click recording and live processing status.
 - **Calendar integration**: add up to 5 calendars (any ICS link from Google, Outlook, Apple iCloud and others, with no setup, or a Google account through your own OAuth client) to see upcoming meetings on the dashboard and get a notification to start recording when one begins.
+- **Notes that know the meeting**: a recording is matched to its calendar event, and the event's agenda and the names of the people invited go to your notes provider with the transcript, which helps it get names and terms right. Email addresses, links and dial-in details are never sent, and one switch in Settings turns it off.
+- **Rename speakers**: change "Speaker 1" to "Anil" once, and the transcript, action item owners, notes, PDF and Notion page follow, with names suggested from the calendar invite.
 - **Notion sync**: notes become native Notion blocks (headings, tables, to-dos); re-syncing replaces the old page instead of duplicating it.
 - **PDF and Markdown export**: save dated PDFs (optionally with the transcript) or copy the notes as Markdown.
 - **Import existing audio or transcripts**: process WAV, MP3, M4A, MP4, WebM and other files, or paste a transcript to skip speech-to-text.
@@ -290,7 +292,7 @@ macOS: yes, as a beta for macOS 14.2 and later on Apple silicon and Intel Macs (
 
 ### Where is my data stored? Is it private?
 
-Recordings, transcripts and notes are stored locally on your computer. There is no MeetMind server or account: audio is sent only to the speech-to-text provider you choose, and the transcript only to the note-generation provider you choose, using your own API keys. With Ollama or LM Studio the notes are written on your own computer, so the transcript never leaves it. Notion sync is optional. Settings › Storage shows how much space recordings take, and "Keep recordings" can delete recordings older than a chosen period while keeping their notes and transcripts.
+Recordings, transcripts and notes are stored locally on your computer. There is no MeetMind server or account: audio is sent only to the speech-to-text provider you choose, and the transcript only to the note-generation provider you choose, using your own API keys. If you connect a calendar, the matched event's title, time, organizer, description and the names of the people invited go to that provider too (never email addresses, links or phone numbers); turn off **Settings → Notes → Use calendar details** to send nothing from your calendar. With Ollama or LM Studio the notes are written on your own computer, so the transcript never leaves it. Notion sync is optional. Settings › Storage shows how much space recordings take, and "Keep recordings" can delete recordings older than a chosen period while keeping their notes and transcripts.
 
 ### Which languages are supported?
 

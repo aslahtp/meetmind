@@ -105,7 +105,7 @@ export default function NotesSection({ form, onChange, defaultSystemPrompt, defa
       >
         <SettingRow
           label="Use calendar details"
-          description="When a recording matches an event in your calendars, the event’s title, time, description and the names of the people invited are sent to your notes provider with the transcript. Links, phone numbers and email addresses are left out."
+          description="When a recording matches an event in your calendars, the event’s title, time, organizer, description and the names of the people invited are sent to your notes provider with the transcript. Links, phone numbers and email addresses are left out."
           htmlFor="use-calendar-context"
         >
           <Switch
