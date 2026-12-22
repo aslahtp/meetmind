@@ -39,6 +39,16 @@ const {
   regenerateNotes, toggleNotesSetting, shot,
 } = useMeetMind({ name: 'meeting', events: [BUDGET_REVIEW] });
 
+/**
+ * Opens the dialog and waits until it has focused its first field, a frame after it appears. Clearing
+ * a field takes two steps (select, then Delete), so a focus change in between loses the Delete.
+ */
+async function openRenameDialog() {
+  await button('Rename speakers').click();
+  await dialog().waitFor();
+  await page().waitForFunction(() => document.activeElement?.matches('[role="dialog"] input'));
+}
+
 describe('a recorded meeting', () => {
   let id: string;
 
@@ -70,7 +80,7 @@ describe('a recorded meeting', () => {
   it('has its speakers renamed in the transcript and the notes', async () => {
     await openMeeting('Title from the model', 'Transcript');
     await page().getByRole('button', { name: /^Calendar event: Q4 budget review/ }).waitFor();
-    await button('Rename speakers').click();
+    await openRenameDialog();
     await dialog().getByLabel('Speaker A', { exact: true }).focus();
     await dialog().getByRole('button', { name: 'Anil Kumar' }).click();
     await dialog().getByLabel('Speaker B', { exact: true }).fill('Meera Joseph');
@@ -111,7 +121,7 @@ describe('a recorded meeting', () => {
   it('is regenerated after a rename when the setting is on', async () => {
     await toggleNotesSetting('Regenerate notes after renaming speakers');
     await openMeeting('Title from the model', 'Transcript');
-    await button('Rename speakers').click();
+    await openRenameDialog();
     // Clearing a name brings the label back.
     await dialog().getByLabel('Speaker B', { exact: true }).fill('');
     const before = prompts().length;
