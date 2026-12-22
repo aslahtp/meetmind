@@ -29,6 +29,7 @@ import qwen from './llm/qwen';
 import kimi from './llm/kimi';
 import glm from './llm/glm';
 import minimax from './llm/minimax';
+import minimaxPlan from './llm/minimax-plan';
 import openrouter from './llm/openrouter';
 import together from './llm/together';
 import fireworks from './llm/fireworks';
@@ -59,7 +60,7 @@ const llmRegistry: Registry<LLMProvider> = createRegistry<LLMProvider>('llm', ['
 // Settings lists them in this order; a new install starts on DEFAULT_LLM.
 [
   gemini, claude, openai, xai, mistral,
-  deepseek, qwen, kimi, glm, minimax,
+  deepseek, qwen, kimi, glm, minimax, minimaxPlan,
   groqLlm, openrouter, together, fireworks,
   ollama, lmstudio, customLlm,
 ].forEach((p) => llmRegistry.register(p));
