@@ -26,6 +26,7 @@ import { exportPdf, buildPdfFileName, resolveExportDir } from './services/pdf-ex
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdaterState, applyUpdateSettings, takeHiddenRelaunch } from './services/updater';
 import { isIdleForUpdate } from './services/update-policy';
 import * as calendar from './calendar';
+import type { RecordingMeeting } from './calendar/event-match';
 import * as db from './db/sessions';
 import * as meetingDetector from './detection/meeting-detector';
 import { showOverlay, hideOverlay, destroyOverlay, recheckOverlay, setOverlayTheme, registerOverlayIpc } from './overlay/overlay-window';
@@ -37,7 +38,7 @@ import { registerCaptureIpc, startCapture, stopCapture, destroyCapture } from '.
 
 import type { DisplayMediaRequestHandlerHandlerRequest, IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, OpenDialogOptions, Streams } from 'electron';
 import type {
-  AppState, CalendarAddInput, CalendarOutcome, CalendarUpdatePatch, Config, FfmpegBinaryInfo, DetectedMeeting, EffectiveTheme, IpcInvokeMap, IpcSendMap, MacCaptureStrategy, Notes,
+  AppState, CalendarAddInput, CalendarEventRef, CalendarOutcome, CalendarUpdatePatch, Config, FfmpegBinaryInfo, DetectedMeeting, EffectiveTheme, IpcInvokeMap, IpcSendMap, MacCaptureStrategy, Notes,
   NotesPreview, OverlayState, ProcessingProgressStage, RecordingResult, RendererErrorReport, Session, SessionUpdate, TranscriptSegment,
   UpdaterStatus,
 } from './shared';
@@ -572,6 +573,43 @@ function detectedMeeting() {
   return meetingDetector.activeMeeting();
 }
 
+// sessionId → the calendar match still running for it, which the notes stage waits for briefly.
+const calendarMatches = new Map<string, Promise<void>>();
+const CALENDAR_MATCH_WAIT_MS = 10_000;
+
+/**
+ * Finds the calendar event a recording belongs to and saves it with the meeting. Runs in the
+ * background: a slow or failing calendar never delays or stops a recording.
+ */
+function attachCalendarEvent(sessionId: string, meeting: RecordingMeeting) {
+  const match = (async () => {
+    try {
+      const event = await calendar.findRecordingEvent(meeting);
+      const session = event && db.getSession(sessionId);
+      if (!event || !session) return;
+      const updates: SessionUpdate = { calendar_event: JSON.stringify(event) };
+      // Matched by link, it is this meeting for certain, so it can name it too.
+      const title = sourceMeetingTitle(event.title);
+      if (event.matchedBy === 'link' && title && !session.meeting_title && !session.notes) {
+        updates.title = title;
+        updates.meeting_title = title;
+      }
+      db.updateSession(sessionId, updates);
+      logger.info('Matched the recording to a calendar event', { sessionId, matchedBy: event.matchedBy });
+    } catch (err) {
+      logger.warn('Could not match the recording to a calendar event', { sessionId, error: errorMessage(err) });
+    } finally {
+      calendarMatches.delete(sessionId);
+    }
+  })();
+  calendarMatches.set(sessionId, match);
+}
+
+async function waitForCalendarMatch(sessionId: string) {
+  const match = calendarMatches.get(sessionId);
+  if (match) await Promise.race([match, new Promise((resolve) => setTimeout(resolve, CALENDAR_MATCH_WAIT_MS))]);
+}
+
 // meetingPlatform: set when recording from the meeting-detection prompt, which knows the platform
 // (Google Meet, Zoom, Teams) but rarely the link. Without a link or platform (the app's Record
 // button, the tray), the meeting detection sees supplies them (resolveMeetingSource), unless the
@@ -581,6 +619,7 @@ async function handleStartRecording(
   rawUrl?: string | null,
   rawTitle?: string | null,
   rawPlatform?: string | null,
+  calendarEvent?: CalendarEventRef | null,
 ): Promise<RecordingResult> {
   if (isRecording) return { success: false, error: 'Already recording' };
 
@@ -590,6 +629,7 @@ async function handleStartRecording(
     { meetingUrl: rawUrl, meetingTitle: rawTitle, meetingPlatform: rawPlatform },
     detected,
   );
+  const meeting: RecordingMeeting = { url: meetingUrl, platform: meetingPlatform, event: calendarEvent };
 
   db.createSession({
     id: currentSessionId,
@@ -629,6 +669,7 @@ async function handleStartRecording(
       sendToRenderer('recording:started', { sessionId: currentSessionId });
       broadcastStatus({ type: 'RECORDING_STARTED', sessionId: currentSessionId });
       logger.info('Recording started (renderer capture)', { sessionId: currentSessionId });
+      attachCalendarEvent(currentSessionId, meeting);
       return { success: true, sessionId: currentSessionId };
     }
 
@@ -651,6 +692,7 @@ async function handleStartRecording(
     sendToRenderer('recording:started', { sessionId: currentSessionId });
     broadcastStatus({ type: 'RECORDING_STARTED', sessionId: currentSessionId });
     logger.info('Recording started (FFmpeg fallback)', { sessionId: currentSessionId });
+    attachCalendarEvent(currentSessionId, meeting);
     return { success: true, sessionId: currentSessionId };
   } catch (err) {
     logger.error('Failed to start recording', { error: errorMessage(err) });
@@ -886,6 +928,7 @@ async function processSession(sessionId: string, audioPath: string | null | unde
 
     sendProgress('generating', NOTES_PROGRESS_START);
 
+    await waitForCalendarMatch(sessionId);
     abortIfCancelled();
 
     // Stage 2: LLM notes (60–85%)
@@ -1258,8 +1301,8 @@ function registerIpcHandlers() {
     return true;
   });
 
-  ipc.handle('recording:start', (_e, sessionId, meetingUrl, meetingTitle) =>
-    handleStartRecording(sessionId, meetingUrl, meetingTitle)
+  ipc.handle('recording:start', (_e, sessionId, meetingUrl, meetingTitle, calendarEvent) =>
+    handleStartRecording(sessionId, meetingUrl, meetingTitle, null, calendarEvent)
   );
 
   ipc.handle('recording:stop', () => handleStopRecording());
@@ -1505,6 +1548,14 @@ function registerIpcHandlers() {
       logger.error('Failed to rename speakers', { sessionId: id, error: errorMessage(err) });
       return { success: false, error: errorMessage(err) || 'Failed to rename the speakers.' };
     }
+  });
+
+  ipc.handle('session:remove-calendar-event', (_e, id) => {
+    if (!db.getSession(id)) return { success: false, error: 'Meeting not found.' };
+    db.updateSession(id, { calendar_event: null });
+    const session = db.getSession(id);
+    if (!session) return { success: false, error: 'Meeting not found.' };
+    return { success: true, session };
   });
 
   ipc.handle('session:open-recording', async (_e, sessionId) => {

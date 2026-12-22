@@ -584,7 +584,7 @@ export default function App() {
   const startRecording = async (meeting?: RecordingRequest | React.SyntheticEvent) => {
     const request = meeting && 'meetingTitle' in meeting ? meeting : undefined;
     const result = typeof request?.meetingTitle === 'string'
-      ? await window.meetmind.recording.start(undefined, request.meetingUrl || undefined, request.meetingTitle)
+      ? await window.meetmind.recording.start(undefined, request.meetingUrl || undefined, request.meetingTitle, request.calendarEvent)
       : await window.meetmind.recording.start();
     if (result?.success) {
       setIsRecording(true);

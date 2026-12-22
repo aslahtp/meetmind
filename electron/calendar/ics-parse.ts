@@ -6,9 +6,11 @@
 import type IcalModule from 'ical.js' with { 'resolution-mode': 'import' };
 const ICAL = require('ical.js') as typeof IcalModule;
 import { extractMeetingLink, type SourceEvent } from './calendar-events';
+import { peopleNames, personName, type CalendarPerson } from './event-context';
 
 type IcalComponent = InstanceType<typeof ICAL.Component>;
 type IcalTime = InstanceType<typeof ICAL.Time>;
+type IcalProperty = InstanceType<typeof ICAL.Property>;
 /** The calendar date part of a Time. */
 interface DateParts {
   year: number;
@@ -118,6 +120,17 @@ function stripMailto(value: unknown) {
   return String(value || '').replace(/^mailto:/i, '');
 }
 
+/** An ATTENDEE or ORGANIZER line: `ATTENDEE;CN=Anil Kumar;PARTSTAT=ACCEPTED:mailto:anil@example.com`. */
+function toPerson(prop: IcalProperty): CalendarPerson {
+  const param = (name: string) => String(prop.getParameter(name) || '');
+  return {
+    name: param('cn'),
+    email: stripMailto(prop.getFirstValue()),
+    declined: param('partstat').toUpperCase() === 'DECLINED',
+    notPerson: /^(?:ROOM|RESOURCE|GROUP)$/i.test(param('cutype')),
+  };
+}
+
 /** Turn one occurrence (start/end Times from the series or its exception) into an event. */
 function buildEvent(component: IcalComponent, startTime: IcalTime, endTime: IcalTime, recurrenceKey: string) {
   const uid = textValue(component, 'uid');
@@ -149,6 +162,8 @@ function buildEvent(component: IcalComponent, startTime: IcalTime, endTime: Ical
 
   const description = textValue(component, 'description');
   const location = textValue(component, 'location');
+  const attendees = component.getAllProperties('attendee');
+  const organizer = component.getFirstProperty('organizer');
   const event: SourceEvent = {
       id: recurrenceKey ? `${uid}_${recurrenceKey}` : uid,
       uid,
@@ -163,8 +178,10 @@ function buildEvent(component: IcalComponent, startTime: IcalTime, endTime: Ical
         location,
       }),
       location,
-      attendeeCount: component.getAllProperties('attendee').length,
-      organizer: stripMailto(component.getFirstPropertyValue('organizer')),
+      attendeeCount: attendees.length,
+      attendees: peopleNames(attendees.map(toPerson)),
+      organizer: stripMailto(organizer?.getFirstValue()),
+      organizerName: organizer ? personName(toPerson(organizer)) : '',
       status: (textValue(component, 'status') || 'confirmed').toLowerCase(),
       description,
   };

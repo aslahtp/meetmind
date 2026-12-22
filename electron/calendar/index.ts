@@ -13,6 +13,7 @@ import type {
   CalendarSyncError,
   CalendarSyncStatus,
   CalendarUpdatePatch,
+  MeetingCalendarEvent,
   StoredCalendarSource,
 } from '../shared';
 import { getConfig, setConfig } from '../utils/config';
@@ -31,6 +32,8 @@ function google(): GoogleCalendar {
   return googleModule;
 }
 import { mergeEvents, dueToStart, pruneNotified, eventKey, eventTimeMs, type SourceEvent } from './calendar-events';
+import { matchEvent, type RecordingMeeting } from './event-match';
+import { snapshotEvent } from './event-context';
 import { MAX_CALENDARS, SYNC_INTERVALS, normalizeIcsUrl, icsHost, cleanName, canAddSource, isGoogleSignedIn, publicSource, pickSourceUpdate, resolveGoogleClient } from './calendar-sources';
 
 // A source's events are reused for the user's sync interval (`calendarSyncMinutes`). The poller
@@ -211,6 +214,14 @@ async function fetchEvents({ force = false }: { force?: boolean } = {}): Promise
     }
   });
   return { events: mergeEvents(lists), errors };
+}
+
+/** The event a recording that starts now belongs to, or null (rules in event-match.ts). */
+async function findRecordingEvent(meeting: RecordingMeeting, now = Date.now()): Promise<MeetingCalendarEvent | null> {
+  if (!activeSources().length) return null;
+  const { events } = await fetchEvents();
+  const match = matchEvent(events, meeting, now);
+  return match ? snapshotEvent(match.event, match.matchedBy) : null;
 }
 
 /** Sources as the renderer may see them, each with its sync status. */
@@ -394,6 +405,7 @@ export {
   init,
   list,
   fetchEvents,
+  findRecordingEvent,
   addSource,
   updateSource,
   removeSource,

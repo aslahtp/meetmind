@@ -132,8 +132,9 @@ const meetmind = {
 
   // Recording
   recording: {
-    // meetingUrl/meetingTitle come from a calendar event when recording one from the Dashboard.
-    start: (sessionId, meetingUrl, meetingTitle) => ipcRenderer.invoke('recording:start', sessionId, meetingUrl, meetingTitle),
+    // meetingUrl/meetingTitle/calendarEvent come from a calendar event when recording one from the Dashboard.
+    start: (sessionId, meetingUrl, meetingTitle, calendarEvent) =>
+      ipcRenderer.invoke('recording:start', sessionId, meetingUrl, meetingTitle, calendarEvent),
     stop: () => ipcRenderer.invoke('recording:stop'),
     listDevices: () => ipcRenderer.invoke('audio:list-devices'),
     probeDevice: (device) => ipcRenderer.invoke('audio:probe-device', device),
@@ -152,6 +153,7 @@ const meetmind = {
     rename: (id, title) => ipcRenderer.invoke('session:rename', id, title),
     // names: { 'Speaker 1': 'Anil' }, by the label speech-to-text gave; '' restores the label.
     renameSpeakers: (id, names) => ipcRenderer.invoke('session:rename-speakers', id, names),
+    removeCalendarEvent: (id) => ipcRenderer.invoke('session:remove-calendar-event', id),
     openRecording: (id) => ipcRenderer.invoke('session:open-recording', id),
     waveform: (id) => ipcRenderer.invoke('session:waveform', id),
     // { available, deletedAt, source, bytes, format, busy }: whether the Audio tab has a recording

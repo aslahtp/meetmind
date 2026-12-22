@@ -2,6 +2,8 @@
 // Sources: electron/db/sessions.ts (columns), renderer/lib/status.ts (statuses), electron/services/prompts.ts
 // (the JSON notes schema) and electron/services/notes-normalize.ts.
 
+import type { MeetingCalendarEvent } from './calendar';
+
 /** Where a meeting is in its life. See `SESSION_STATUS` in renderer/lib/status.ts. */
 export type SessionStatus =
   | 'recording'
@@ -146,6 +148,8 @@ export interface Session {
   audio_deleted_at: string | null;
   /** `'transcript'` for a pasted transcript, otherwise null. */
   source: string | null;
+  /** The calendar event this meeting was recorded in, if one matched. */
+  calendar_event: MeetingCalendarEvent | null;
 }
 
 /** Fields `createSession()` accepts. */
@@ -185,6 +189,7 @@ export type SessionUpdate = Partial<
   /** Stored as JSON text. */
   transcript?: string;
   notes?: string;
+  calendar_event?: string | null;
 };
 
 /** `session:audio-status`: whether the Audio tab has a recording to play, and if not, why. */

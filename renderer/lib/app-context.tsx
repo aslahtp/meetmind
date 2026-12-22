@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import type { Dispatch, SetStateAction, SyntheticEvent } from 'react';
 import type {
   AppState,
+  CalendarEventRef,
   NotesPreview,
   ProviderDescriptors,
   RecordingResult,
@@ -28,6 +29,7 @@ export interface ToastAction {
 export interface RecordingRequest {
   meetingUrl?: string;
   meetingTitle?: string;
+  calendarEvent?: CalendarEventRef;
 }
 
 /** The meeting being processed; `sessionId` is null until `trackProcessing` has run. */

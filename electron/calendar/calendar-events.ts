@@ -17,7 +17,10 @@ export type SourceEvent = Pick<
   | 'description'
   | 'meetingLink'
   | 'attendeeCount'
+  | 'attendees'
   | 'organizer'
+  | 'organizerName'
+  | 'declined'
   | 'status'
 >;
 

@@ -10,6 +10,7 @@ import type { StoredCalendarSource } from '../shared';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 import { extractMeetingLink, type SourceEvent } from './calendar-events';
+import { peopleNames, personName } from './event-context';
 
 /** What the manager reads off a failed fetch or sign-in to word the error for the UI. */
 export type CalendarFetchError = Error & {
@@ -274,7 +275,15 @@ function normalizeEvent(event: calendar_v3.Schema$Event): SourceEvent {
     }),
     location: event.location || '',
     attendeeCount: event.attendees?.length || 0,
+    attendees: peopleNames((event.attendees || []).map((a) => ({
+      name: a.displayName,
+      email: a.email,
+      declined: a.responseStatus === 'declined',
+      notPerson: !!a.resource,
+    }))),
     organizer: event.organizer?.email || '',
+    organizerName: personName({ name: event.organizer?.displayName, email: event.organizer?.email }),
+    declined: !!event.attendees?.some((a) => a.self && a.responseStatus === 'declined'),
     status: event.status ?? undefined,
     description: event.description || '',
   };

@@ -222,7 +222,11 @@ export default function Dashboard({ onOpenSession, onNavigateToSettings, onNavig
     if (event.meetingLink) {
       window.meetmind.shell.openExternal(event.meetingLink);
     }
-    startRecording({ meetingUrl: event.meetingLink || '', meetingTitle: event.title || '' });
+    startRecording({
+      meetingUrl: event.meetingLink || '',
+      meetingTitle: event.title || '',
+      calendarEvent: { id: event.id, uid: event.uid, start: event.start },
+    });
   };
 
   const openPaste = useCallback(() => setShowPasteModal(true), []);
