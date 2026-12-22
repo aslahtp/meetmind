@@ -24,11 +24,16 @@ export type ProcessingRetryStage = 'notes' | 'all' | 'transcription' | 'notion';
 /** One transcript segment. Pasted transcripts use `speaker`, `text`, `start_time`, `offset_seconds`; STT providers may add more. */
 export interface TranscriptSegment {
   speaker?: string;
+  /** The label speech-to-text gave, kept once the user names the speaker (electron/services/speakers.ts). */
+  speakerLabel?: string;
   text: string;
   start_time?: number;
   offset_seconds?: number;
   [key: string]: unknown;
 }
+
+/** Names for a meeting's speakers, by original label ("Speaker 1"). An empty name brings the label back. */
+export type SpeakerNames = Record<string, string>;
 
 /**
  * A person in the meeting. `normalizeNotes()` always fills `label`, `name`, `role` and

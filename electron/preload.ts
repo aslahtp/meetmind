@@ -150,6 +150,8 @@ const meetmind = {
     delete: (id) => ipcRenderer.invoke('session:delete', id),
     updateNotes: (id, notes) => ipcRenderer.invoke('session:update-notes', id, notes),
     rename: (id, title) => ipcRenderer.invoke('session:rename', id, title),
+    // names: { 'Speaker 1': 'Anil' }, by the label speech-to-text gave; '' restores the label.
+    renameSpeakers: (id, names) => ipcRenderer.invoke('session:rename-speakers', id, names),
     openRecording: (id) => ipcRenderer.invoke('session:open-recording', id),
     waveform: (id) => ipcRenderer.invoke('session:waveform', id),
     // { available, deletedAt, source, bytes, format, busy }: whether the Audio tab has a recording

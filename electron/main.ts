@@ -17,6 +17,7 @@ import { getSessionWaveform, deleteSessionWaveform } from './audio/waveform';
 import { createRecordingsStorage } from './services/recordings-storage';
 import { transcribe } from './services/transcription';
 import { generateNotes } from './services/notes';
+import { applySpeakerNames } from './services/speakers';
 import { cleanTitle, sourceMeetingTitle, applyMeetingTitle, resolveMeetingSource } from './services/meeting-title';
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_MD_SYSTEM_PROMPT } from './services/prompts';
 import { registries, describeProviders } from './providers';
@@ -1470,6 +1471,39 @@ function registerIpcHandlers() {
     } catch (err) {
       logger.error('Failed to rename meeting', { sessionId: id, error: errorMessage(err) });
       return { success: false, error: errorMessage(err) || 'Failed to rename the meeting.' };
+    }
+  });
+
+  // Names speakers ("Speaker 1" → "Anil") in the transcript and the notes already written.
+  ipc.handle('session:rename-speakers', (_e, id, names) => {
+    const session = db.getSession(id);
+    if (!session) return { success: false, error: 'Meeting not found.' };
+    if (!names || typeof names !== 'object' || Array.isArray(names)) return { success: false, error: 'Invalid names.' };
+    // A run in progress holds the old transcript and would write notes with the old names.
+    if (busySessionIds().has(id) || currentProcessing?.sessionId === id) {
+      return { success: false, error: 'Wait until this meeting has finished processing, then rename its speakers.' };
+    }
+    if (!Array.isArray(session.transcript) || !session.transcript.length) {
+      return { success: false, error: 'This meeting has no transcript.' };
+    }
+    try {
+      const renamed = applySpeakerNames(session.transcript, session.notes, names);
+      if (!renamed.changed) return { success: true, session };
+      const updates: SessionUpdate = { transcript: JSON.stringify(renamed.transcript) };
+      if (renamed.notes) {
+        // The meeting's own title is never rewritten; one the LLM made up from a label is.
+        const notes = applyMeetingTitle(renamed.notes, session.meeting_title);
+        updates.notes = JSON.stringify(notes);
+        updates.title = notes.meeting_title || notes.title || session.title;
+      }
+      db.updateSession(id, updates);
+      logger.info('Speakers renamed', { sessionId: id });
+      const updated = db.getSession(id);
+      if (!updated) return { success: false, error: 'Meeting not found.' };
+      return { success: true, session: updated };
+    } catch (err) {
+      logger.error('Failed to rename speakers', { sessionId: id, error: errorMessage(err) });
+      return { success: false, error: errorMessage(err) || 'Failed to rename the speakers.' };
     }
   });
 
