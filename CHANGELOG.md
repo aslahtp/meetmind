@@ -6,6 +6,12 @@ updated: 2026-12-22
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
 
+## [4.24.0] - 2026-12-22
+
+### Added
+
+- **MiniMax M Plan / Token Plan**: a separate notes provider for MiniMax M Plan and Token Plan keys, with its own key and region settings and DeepSeek Flash as the default model. The existing MiniMax provider is unchanged.
+
 ## [4.23.1] - 2026-12-22
 
 ### Changed
