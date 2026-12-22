@@ -1,10 +1,11 @@
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { FileText, Mic, Volume2, MicOff, Loader2, Eye, Code, AudioLines } from 'lucide-react';
-import type { Notes, TranscriptSegment } from '@shared';
+import type { Notes, SpeakerNames, TranscriptSegment } from '@shared';
 import { useApp } from '../lib/app-context';
 import type { OpenSession } from '../lib/app-context';
 import { errorMessage } from '../lib/errors';
 import TranscriptViewer from './TranscriptViewer';
+import RenameSpeakersDialog from './note/RenameSpeakersDialog';
 import { NoteToolbar, NoteTitleBlock } from './note/NoteHeader';
 import type { NoteTab, RegenerateAction } from './note/NoteHeader';
 import SummaryJson from './note/SummaryJson';
@@ -226,6 +227,7 @@ export default function NoteViewer({ session, onBack, onRefresh }: NoteViewerPro
   const [editMode, setEditMode] = useState<EditMode>('preview');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [renamingSpeakers, setRenamingSpeakers] = useState(false);
   const { handleDelete, deletingIds } = useSessionActions();
   const scrollRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
@@ -364,8 +366,8 @@ export default function NoteViewer({ session, onBack, onRefresh }: NoteViewerPro
     const ok = await confirm({
       title: 'Regenerate transcript?',
       message: savedNotes?._editedAt
-        ? 'MeetMind will transcribe the recording again, then regenerate the notes from the new transcript. The current transcript and notes will be replaced, and your edits will be lost.'
-        : 'MeetMind will transcribe the recording again, then regenerate the notes from the new transcript. The current transcript and notes will be replaced.',
+        ? 'MeetMind will transcribe the recording again, then regenerate the notes from the new transcript. The current transcript and notes will be replaced, and your edits and speaker names will be lost.'
+        : 'MeetMind will transcribe the recording again, then regenerate the notes from the new transcript. The current transcript, its speaker names and the notes will be replaced.',
       confirmLabel: 'Regenerate',
     });
     if (!ok) return;
@@ -524,6 +526,26 @@ export default function NoteViewer({ session, onBack, onRefresh }: NoteViewerPro
   // The draft repeats the title as its first heading, so a rename mid-edit would be undone by saving it.
   const renameDisabledReason = dirty ? 'Save or discard your edits first' : null;
 
+  // Names the speakers in the transcript and the notes; Settings can also have the notes rewritten.
+  const regeneratesOnRename = !!config?.regenerateNotesOnSpeakerRename && !!savedNotes;
+  const handleRenameSpeakers = async (names: SpeakerNames) => {
+    const result = await window.meetmind.sessions.renameSpeakers(session.id, names);
+    if (!result?.success) return result?.error || 'Couldn’t rename the speakers.';
+    await onRefresh?.();
+    if (regeneratesOnRename) {
+      await startPipeline(() => window.meetmind.processing.retry(session.id, 'notes'));
+    } else if (notionUrl) {
+      addToast('Speakers renamed. The Notion page still has the previous names.', 'success', {
+        label: 'Update Notion',
+        onClick: () => handleSyncNotionRef.current?.(),
+      });
+    } else {
+      addToast('Speakers renamed.', 'success');
+    }
+    return null;
+  };
+  const renameSpeakersDisabledReason = busy ? 'Wait until this meeting has finished processing' : renameDisabledReason;
+
   useEffect(() => {
     if (!saved) return undefined;
     const t = setTimeout(() => setSaved(false), 2500);
@@ -681,7 +703,21 @@ export default function NoteViewer({ session, onBack, onRefresh }: NoteViewerPro
                   />
                 </div>
               )}
-              <TranscriptViewer transcript={normalizedTranscript} />
+              <TranscriptViewer
+                transcript={normalizedTranscript}
+                // A pasted transcript has no speakers to name: every paragraph is "Speaker".
+                onRenameSpeakers={session.source === 'transcript' ? undefined : () => setRenamingSpeakers(true)}
+                renameDisabledReason={renameSpeakersDisabledReason}
+              />
+              {renamingSpeakers && (
+                <RenameSpeakersDialog
+                  transcript={normalizedTranscript}
+                  notes={savedNotes}
+                  regenerates={regeneratesOnRename}
+                  onClose={() => setRenamingSpeakers(false)}
+                  onSave={handleRenameSpeakers}
+                />
+              )}
             </>
           )}
           {activeTab === 'audio' && (

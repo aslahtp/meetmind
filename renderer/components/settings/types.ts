@@ -18,6 +18,7 @@ export type SettingsFormKey =
   | 'geminiSystemPrompt'
   | 'promptOutputMode'
   | 'noteOutputMode'
+  | 'regenerateNotesOnSpeakerRename'
   | 'autoLaunch'
   | 'autoCheckUpdates'
   | 'autoInstallUpdates'

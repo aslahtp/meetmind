@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Braces, FileText, RotateCcw, FolderOpen, MessageSquareText, FileDown, type LucideIcon } from 'lucide-react';
+import { Braces, FileText, RotateCcw, FolderOpen, MessageSquareText, FileDown, Users, type LucideIcon } from 'lucide-react';
 import { SegmentedControl, Switch } from '../ui/index';
 import { SettingsGroup, SettingRow } from './SettingsParts';
 import ProviderSection from './providers/ProviderSection';
@@ -96,6 +96,25 @@ export default function NotesSection({ form, onChange, defaultSystemPrompt, defa
             )}
           </div>
         </div>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Speakers"
+        description="How a meeting’s notes follow the names you give its speakers."
+        icon={<Users size={20} strokeWidth={1.75} className="text-ink" />}
+      >
+        <SettingRow
+          label="Regenerate notes after renaming speakers"
+          description="Off: the names are replaced in the notes as they are, at once and for free. On: the model also writes the notes again, which replaces your edits to them."
+          htmlFor="regenerate-on-speaker-rename"
+        >
+          <Switch
+            id="regenerate-on-speaker-rename"
+            label="Regenerate notes after renaming speakers"
+            checked={!!form.regenerateNotesOnSpeakerRename}
+            onChange={(v: boolean) => onChange('regenerateNotesOnSpeakerRename', v)}
+          />
+        </SettingRow>
       </SettingsGroup>
 
       <SettingsGroup

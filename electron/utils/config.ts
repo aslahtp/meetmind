@@ -38,6 +38,7 @@ interface StoredConfig {
   systemPrompt?: string;
   noteOutputMode?: string;
   promptOutputMode?: string;
+  regenerateNotesOnSpeakerRename?: boolean;
   language?: string;
   enableDiarization?: boolean;
   minSpeakers?: number;
@@ -179,6 +180,11 @@ const schema = {
   showAudioWaveform: {
     type: 'boolean',
     default: true,
+  },
+  // Off: renaming speakers only replaces the names in the notes (no LLM call).
+  regenerateNotesOnSpeakerRename: {
+    type: 'boolean',
+    default: false,
   },
   meetingDetection: {
     type: 'boolean',
@@ -333,6 +339,7 @@ function getConfig(): Config {
     systemPrompt:              sysPrompt,
     noteOutputMode:            outMode,
     promptOutputMode:          outMode,
+    regenerateNotesOnSpeakerRename: store.get('regenerateNotesOnSpeakerRename') === true,
     language:                  store.get('language') || 'ml-IN',
     enableDiarization:         store.get('enableDiarization') ?? true,
     minSpeakers:               store.get('minSpeakers') || 1,

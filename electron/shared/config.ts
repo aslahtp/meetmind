@@ -133,6 +133,8 @@ export interface Config extends ProviderConfigFields {
   /** Output format of the notes (default `'json'`). */
   noteOutputMode: string;
   promptOutputMode: string;
+  /** Write the notes again after speakers are renamed, instead of only replacing the names in them. */
+  regenerateNotesOnSpeakerRename: boolean;
   language: string;
   enableDiarization: boolean;
   minSpeakers: number;

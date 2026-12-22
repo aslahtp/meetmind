@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Check, Copy, Mic, X, ScrollText } from 'lucide-react';
+import { Search, Check, Copy, Mic, X, ScrollText, UserPen } from 'lucide-react';
 import type { TranscriptSegment } from '@shared';
 import { EmptyState, HighlightedText } from './ui/index';
 import { speakerName } from '../lib/format';
@@ -19,9 +19,17 @@ function formatTime(value: unknown) {
   return `${m}:${s}`;
 }
 
-export default function TranscriptViewer({ transcript }: { transcript: TranscriptSegment[] }) {
+export interface TranscriptViewerProps {
+  transcript: TranscriptSegment[];
+  /** Opens the "Rename speakers" dialog; without it there is no button. */
+  onRenameSpeakers?: () => void;
+  /** Why speakers can't be renamed right now; null when they can. */
+  renameDisabledReason?: string | null;
+}
+
+export default function TranscriptViewer({ transcript, onRenameSpeakers, renameDisabledReason = null }: TranscriptViewerProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [speakerFilter, setSpeakerFilter] = useState<string | null>(null);
+  const [chosenSpeaker, setSpeakerFilter] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   // Stable keys: position in the full transcript never changes while filtering.
@@ -35,6 +43,8 @@ export default function TranscriptViewer({ transcript }: { transcript: Transcrip
   }, [transcript]);
 
   const speakers = useMemo(() => [...new Set(indexed.map((seg) => seg._speaker))], [indexed]);
+  // A renamed speaker's old name no longer filters anything.
+  const speakerFilter = chosenSpeaker && speakers.includes(chosenSpeaker) ? chosenSpeaker : null;
 
   const segments = useMemo(() => {
     const q = searchQuery.toLowerCase();
@@ -103,6 +113,18 @@ export default function TranscriptViewer({ transcript }: { transcript: Transcrip
               </button>
             )}
           </div>
+          {onRenameSpeakers && (
+            <button
+              type="button"
+              onClick={onRenameSpeakers}
+              disabled={!!renameDisabledReason}
+              title={renameDisabledReason || 'Give the speakers their names'}
+              className="btn-ghost btn-sm flex-shrink-0"
+            >
+              <UserPen size={14} strokeWidth={1.75} aria-hidden="true" />
+              Rename speakers
+            </button>
+          )}
           <button type="button" onClick={copyAll} className="btn-ghost btn-sm flex-shrink-0">
             {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
             {copied ? 'Copied' : 'Copy all'}
