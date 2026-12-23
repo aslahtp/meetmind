@@ -11,7 +11,9 @@
 // that drifts from this contract fails the typecheck. Types only: nothing here may import runtime code,
 // because the renderer imports it.
 
-import type { ConfigKey, ConfigUpdate, AutoLaunchStatus, MacCaptureStrategy, RendererConfig } from './config';
+import type {
+  ConfigKey, ConfigUpdate, AutoLaunchStatus, KeyStorageStatus, MacCaptureStrategy, RendererConfig,
+} from './config';
 import type {
   CalendarAddInput,
   CalendarEvent,
@@ -181,6 +183,12 @@ export interface IpcInvokeMap {
   /** `false` for the `calendars` key (use `calendar:*`), otherwise `true`. */
   'config:set': Handler<[key: ConfigKey, value: unknown], boolean>;
   'config:set-multiple': Handler<[updates: ConfigUpdate], true>;
+  // How credentials are saved (Settings › System)
+  'secrets:status': Handler<[], KeyStorageStatus>;
+  /** Asks the system again to unlock keys it refused. */
+  'secrets:retry': Handler<[], KeyStorageStatus>;
+  /** macOS only. */
+  'secrets:set-mac-encryption': Handler<[enabled: boolean], Outcome<{ status: KeyStorageStatus }>>;
 
   // macOS permissions and the system-audio test
   'permissions:status': Handler<[], PermissionStatus>;
@@ -440,6 +448,11 @@ export interface Meetmind {
     set: Invoke<'config:set'>;
     setMultiple: Invoke<'config:set-multiple'>;
     autoLaunchStatus: Invoke<'config:autoLaunchStatus'>;
+  };
+  secrets: {
+    status: Invoke<'secrets:status'>;
+    retry: Invoke<'secrets:retry'>;
+    setMacEncryption: Invoke<'secrets:set-mac-encryption'>;
   };
   recording: {
     start: Invoke<'recording:start'>;

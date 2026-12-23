@@ -5,7 +5,9 @@ import { spawnSync } from 'child_process';
 import { Readable } from 'stream';
 import { appRoot } from './utils/paths';
 
-import { getConfig, setConfig, setMultipleConfig } from './utils/config';
+import {
+  getConfig, setConfig, setMultipleConfig, protectSavedKeys, getKeyStorageStatus, retryLockedKeys, setMacKeyEncryption,
+} from './utils/config';
 import logger from './utils/logger';
 import { errorMessage } from './utils/errors';
 import { startWebSocketServer, stopWebSocketServer, broadcastToExtension } from './websocket-server';
@@ -1205,6 +1207,10 @@ function showOpenDialog(options: OpenDialogOptions) {
   return win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
 }
 
+// Settings the renderer never writes through config:set: calendars hold credentials and change only
+// through calendar:*, the encrypted keys and the macOS switch only through secrets:*.
+const MAIN_ONLY_CONFIG = new Set<string>(['calendars', 'secrets', 'encryptKeysOnMac']);
+
 function registerIpcHandlers() {
   // ── Main window (window:* IPC lives in window/main-window.ts) ─────────────
   registerMainWindowIpc({
@@ -1255,10 +1261,27 @@ function registerIpcHandlers() {
     return config;
   });
 
+  // ── Key storage (Settings › System) ───────────────────────────────────────
+  // What unlocking or the macOS switch changes reaches the renderer through config:get again.
+  ipc.handle('secrets:status', () => getKeyStorageStatus());
+  ipc.handle('secrets:retry', () => {
+    const status = retryLockedKeys();
+    sendToRenderer('calendar:changed');
+    return status;
+  });
+  ipc.handle('secrets:set-mac-encryption', (_e, enabled) => {
+    try {
+      return { success: true, status: setMacKeyEncryption(enabled === true) };
+    } catch (err) {
+      logger.warn('Changing key encryption failed', { enabled, error: errorMessage(err) });
+      return { success: false, error: errorMessage(err) };
+    }
+  });
+
   ipc.handle('config:autoLaunchStatus', () => autoLaunch.getStatus());
 
   ipc.handle('config:set', (_e, key, value) => {
-    if (key === 'calendars') return false;
+    if (MAIN_ONLY_CONFIG.has(key)) return false;
     setConfig(key, value);
     if (key === 'calendarSyncMinutes') sendToRenderer('calendar:changed');
     if (key === 'autoLaunch') {
@@ -1271,7 +1294,8 @@ function registerIpcHandlers() {
     return true;
   });
 
-  ipc.handle('config:set-multiple', (_e, { calendars: _calendars, ...updates }) => {
+  ipc.handle('config:set-multiple', (_e, values) => {
+    const updates: typeof values = Object.fromEntries(Object.entries(values).filter(([key]) => !MAIN_ONLY_CONFIG.has(key)));
     setMultipleConfig(updates);
     if ('autoLaunch' in updates) {
       autoLaunch.set(updates.autoLaunch);
@@ -2119,6 +2143,18 @@ if (process.platform === 'win32') {
 
 app.whenReady().then(async () => {
   logger.info('MeetMind starting up');
+
+  // First, so nothing reads a key while it is being moved.
+  try {
+    const { encrypted, failed } = protectSavedKeys();
+    if (encrypted > 0 || failed > 0) logger.info('Encrypted saved keys', { encrypted, failed });
+    const keys = getKeyStorageStatus();
+    logger.info('Key storage', { state: keys.state, reason: keys.reason, locked: keys.locked });
+    // On a new Windows install the system's own key reaches the disk a little later (utils/config.ts).
+    if (process.platform === 'win32' && keys.state === 'plain') setTimeout(protectSavedKeys, 60_000);
+  } catch (err) {
+    logger.error('Could not encrypt saved keys; they stay as they were', { error: errorMessage(err) });
+  }
 
   // Show UI as early as possible — defer heavy recovery work.
   await db.initialize();

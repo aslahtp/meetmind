@@ -130,6 +130,13 @@ const meetmind = {
     autoLaunchStatus: () => ipcRenderer.invoke('config:autoLaunchStatus'),
   },
 
+  // How API keys are saved: encrypted, plain text or locked.
+  secrets: {
+    status: () => ipcRenderer.invoke('secrets:status'),
+    retry: () => ipcRenderer.invoke('secrets:retry'),
+    setMacEncryption: (enabled) => ipcRenderer.invoke('secrets:set-mac-encryption', enabled),
+  },
+
   // Recording
   recording: {
     // meetingUrl/meetingTitle/calendarEvent come from a calendar event when recording one from the Dashboard.
