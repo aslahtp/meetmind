@@ -30,6 +30,7 @@ import type {
   Notes,
   ProcessingProgressStage,
   ProcessingRetryStage,
+  RecordingClock,
   Session,
   SessionAudioStatus,
   SpeakerNames,
@@ -203,6 +204,9 @@ export interface IpcInvokeMap {
   // Recording
   'recording:start': Handler<[sessionId?: string | null, meetingUrl?: string, meetingTitle?: string, calendarEvent?: CalendarEventRef], RecordingResult>;
   'recording:stop': Handler<[], RecordingResult>;
+  /** Refused when the recording fell back to FFmpeg, which can't pause. */
+  'recording:pause': Handler<[], RecordingResult>;
+  'recording:resume': Handler<[], RecordingResult>;
   'audio:list-devices': Handler<[], AudioDeviceList>;
   'audio:probe-device': Handler<[device: string], DeviceProbeResult>;
   'audio:linux-status': Handler<[], LinuxAudioStatus>;
@@ -215,6 +219,8 @@ export interface IpcInvokeMap {
   'overlay:ready': Handler<[], OverlayState>;
   'overlay:start': Handler<[], RecordingResult>;
   'overlay:stop': Handler<[], RecordingResult>;
+  'overlay:pause': Handler<[], RecordingResult>;
+  'overlay:resume': Handler<[], RecordingResult>;
   'overlay:dismiss': Handler<[], true>;
   'overlay:keep-recording': Handler<[], true>;
   'overlay:open-session': Handler<[sessionId: string], true>;
@@ -306,8 +312,16 @@ export interface ViewState {
 }
 
 /** `app:state` */
+/** The recording in progress. */
+export interface RecordingState {
+  sessionId: string;
+  clock: RecordingClock;
+  /** False when recording through FFmpeg, which can't pause. */
+  canPause: boolean;
+}
+
 export interface AppState {
-  recording: { sessionId: string | null; startedAt: number | null } | null;
+  recording: RecordingState | null;
   processing: { sessionId: string; stage: ProcessingProgressStage; percent: number } | null;
   notesPreview: NotesPreview | null;
   view: ViewState | null;
@@ -334,6 +348,8 @@ export interface IpcSendMap {
   /** Renderer capture is running; `systemAudio` is false when only the microphone is being recorded. */
   'capture:started': [sources: { systemAudio?: boolean; [key: string]: unknown } | undefined];
   'capture:failed': [error: unknown];
+  /** Answers `capture:set-paused` with whether the recorder is paused now. */
+  'capture:paused-set': [paused: boolean];
   /** A chunk of the in-progress .webm. */
   'capture:chunk': [buffer: ArrayBuffer | Uint8Array];
   /** A zero-length buffer is the "all chunks flushed" sentinel after `capture:stop`. */
@@ -371,7 +387,9 @@ export interface NotesPreview {
  * `void` means the event carries no payload.
  */
 export interface IpcEventMap {
-  'recording:started': { sessionId: string };
+  'recording:started': RecordingState;
+  /** Paused or resumed: `clock.pausedAt` says which. */
+  'recording:clock': RecordingState;
   'recording:stopped': { sessionId: string; audioPath?: string };
   'recording:error': { error: string };
   /** Recording continues with a problem, e.g. system audio is unavailable. */
@@ -457,6 +475,8 @@ export interface Meetmind {
   recording: {
     start: Invoke<'recording:start'>;
     stop: Invoke<'recording:stop'>;
+    pause: Invoke<'recording:pause'>;
+    resume: Invoke<'recording:resume'>;
     listDevices: Invoke<'audio:list-devices'>;
     probeDevice: Invoke<'audio:probe-device'>;
     linuxStatus: Invoke<'audio:linux-status'>;
@@ -559,6 +579,9 @@ export interface MeetmindCapture {
   ready: () => void;
   onStart: (callback: (options: CaptureStartOptions) => void) => (() => void);
   onStop: (callback: () => void) => (() => void);
+  onSetPaused: (callback: (paused: boolean) => void) => (() => void);
+  /** Answers `onSetPaused` with what the recorder is doing now. */
+  pausedSet: (...args: IpcSendMap['capture:paused-set']) => void;
   started: (...args: IpcSendMap['capture:started']) => void;
   failed: (...args: IpcSendMap['capture:failed']) => void;
   chunk: (...args: IpcSendMap['capture:chunk']) => void;
@@ -578,6 +601,8 @@ export interface MeetmindOverlay {
   shown: (...args: IpcSendMap['overlay:shown']) => void;
   start: Invoke<'overlay:start'>;
   stop: Invoke<'overlay:stop'>;
+  pause: Invoke<'overlay:pause'>;
+  resume: Invoke<'overlay:resume'>;
   dismiss: Invoke<'overlay:dismiss'>;
   keepRecording: Invoke<'overlay:keep-recording'>;
   openSession: Invoke<'overlay:open-session'>;

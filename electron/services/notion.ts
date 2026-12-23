@@ -4,7 +4,8 @@ import type {
   CreatePageParameters,
   PageObjectResponse,
 } from '@notionhq/client/build/src/api-endpoints';
-import type { Notes, TranscriptSegment } from '../shared';
+import type { Notes, RecordingPause, TranscriptSegment } from '../shared';
+import { pauseLabel, placePauses } from './transcript-pauses';
 import logger from '../utils/logger';
 
 // The Notion client loads on first use, so startup doesn't pay for it when Notion isn't set up.
@@ -460,10 +461,16 @@ function buildBlocksFromMarkdown(markdown: string) {
 
 // ── Build page content ────────────────────────────────────────────────────────
 
+interface UploadOptions {
+  includeTranscript?: boolean;
+  /** Where the recording was paused, marked in the transcript. */
+  pauses?: RecordingPause[];
+}
+
 function buildBlocks(
   notes: Notes,
   transcript: TranscriptSegment[] | null | undefined,
-  { includeTranscript = true }: { includeTranscript?: boolean } = {}
+  { includeTranscript = true, pauses }: UploadOptions = {}
 ) {
   let blocks: NotionBlock[] = [];
 
@@ -578,9 +585,12 @@ function buildBlocks(
 
     const transcriptBlocks: NotionBlock[] = [];
     if (transcript && transcript.length > 0) {
-      let currentChunk = '';
-      for (const seg of transcript) {
-        const line = `${seg.speaker || 'Speaker'}: ${seg.text}`;
+      const { items, summary } = placePauses(transcript, pauses);
+      let currentChunk = summary ? `(${summary})\n` : '';
+      for (const item of items) {
+        const line = item.type === 'pause'
+          ? `(${pauseLabel(item.pause)})`
+          : `${item.segment.speaker || 'Speaker'}: ${item.segment.text}`;
 
         if (currentChunk.length + line.length > 1900) {
           if (currentChunk) transcriptBlocks.push(paragraphBlock(currentChunk.trim()));
@@ -669,7 +679,7 @@ async function uploadToNotion(
   transcript: TranscriptSegment[] | null | undefined,
   parentId: string | null | undefined,
   notionToken: string | null | undefined,
-  options: { includeTranscript?: boolean } = {}
+  options: UploadOptions = {}
 ): Promise<string> {
   if (!notionToken) throw new Error('Notion token is required');
   if (!parentId) throw new Error('Notion parent page/database ID is required. Paste it from the Notion URL into Settings.');
@@ -740,7 +750,7 @@ async function uploadToNotion(
   const pageId = page.id;
   logger.info('Notion page created', { pageId, url: page.url });
 
-  const blocks = buildBlocks(notes, transcript, { includeTranscript });
+  const blocks = buildBlocks(notes, transcript, options);
   await appendBlocks(notion, pageId, blocks);
 
   logger.info('Notion upload complete', { pageId, blockCount: blocks.length });

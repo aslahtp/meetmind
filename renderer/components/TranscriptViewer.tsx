@@ -1,8 +1,9 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Check, Copy, Mic, X, ScrollText, UserPen } from 'lucide-react';
-import type { TranscriptSegment } from '@shared';
+import { Search, Check, Copy, Mic, Pause, X, ScrollText, UserPen } from 'lucide-react';
+import type { RecordingPause, TranscriptSegment } from '@shared';
 import { EmptyState, HighlightedText } from './ui/index';
 import { speakerName } from '../lib/format';
+import { pauseLabel, placePauses } from '../lib/pauses';
 
 /** A segment with the display fields TranscriptViewer adds. */
 interface IndexedSegment extends TranscriptSegment {
@@ -19,15 +20,26 @@ function formatTime(value: unknown) {
   return `${m}:${s}`;
 }
 
+function PauseMark({ label }: { label: string }) {
+  return (
+    <li className="py-16 flex items-center gap-8 text-caption text-graphite">
+      <Pause size={12} strokeWidth={2} fill="currentColor" aria-hidden="true" />
+      {label}
+    </li>
+  );
+}
+
 export interface TranscriptViewerProps {
   transcript: TranscriptSegment[];
+  /** Where the recording was paused; a mark shows each one. */
+  pauses?: RecordingPause[];
   /** Opens the "Rename speakers" dialog; without it there is no button. */
   onRenameSpeakers?: () => void;
   /** Why speakers can't be renamed right now; null when they can. */
   renameDisabledReason?: string | null;
 }
 
-export default function TranscriptViewer({ transcript, onRenameSpeakers, renameDisabledReason = null }: TranscriptViewerProps) {
+export default function TranscriptViewer({ transcript, pauses, onRenameSpeakers, renameDisabledReason = null }: TranscriptViewerProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [chosenSpeaker, setSpeakerFilter] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -56,9 +68,11 @@ export default function TranscriptViewer({ transcript, onRenameSpeakers, renameD
   }, [indexed, searchQuery, speakerFilter]);
 
   const copyAll = async () => {
-    const text = indexed
-      .map((seg) => `[${formatTime(seg.startTime)}] ${seg._speaker}: ${seg.text}`)
-      .join('\n');
+    const { items, summary } = placePauses(indexed, pauses);
+    const lines = items.map((item) => (item.type === 'pause'
+      ? `[${pauseLabel(item.pause)}]`
+      : `[${formatTime(item.segment.startTime)}] ${item.segment._speaker}: ${item.segment.text}`));
+    const text = (summary ? [`[${summary}]`, ...lines] : lines).join('\n');
     await navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -68,6 +82,9 @@ export default function TranscriptViewer({ transcript, onRenameSpeakers, renameD
     setSearchQuery('');
     setSpeakerFilter(null);
   };
+
+  // Between filtered segments a mark would sit in the wrong place, so only the full list has them.
+  const { items, summary: pausesLine } = placePauses(segments, segments.length === indexed.length ? pauses : null);
 
   if (!indexed.length) {
     return (
@@ -144,53 +161,58 @@ export default function TranscriptViewer({ transcript, onRenameSpeakers, renameD
             {speakers.map((speaker) => {
               const active = speakerFilter === speaker;
               return (
-                <button
-                  key={speaker}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSpeakerFilter(active ? null : speaker)}
-                  className={active ? 'chip-dark' : 'pill'}
-                >
-                  <span className="truncate max-w-[160px]">{speaker}</span>
-                  {active && <X size={14} strokeWidth={2} aria-hidden="true" />}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {(searchQuery || speakerFilter) && (
-          <p className="text-caption text-graphite" aria-live="polite">
-            Showing {segments.length} of {indexed.length} segment{indexed.length !== 1 ? 's' : ''}
-            {speakerFilter ? ` · ${speakerFilter}` : ''}
-            {searchQuery ? ` · “${searchQuery}”` : ''}
-          </p>
-        )}
-      </div>
-
-      {segments.length === 0 ? (
-        <div className="py-64 text-center">
-          <Mic size={24} strokeWidth={1.75} className="mx-auto mb-16 text-graphite" />
-          <p className="text-body-sm text-graphite">No segments match your filters.</p>
-          <button type="button" onClick={clearFilters} className="btn-quiet btn-sm mt-8 underline underline-offset-4">
-            Clear filters
-          </button>
+                  <button
+                    key={speaker}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSpeakerFilter(active ? null : speaker)}
+                    className={active ? 'chip-dark' : 'pill'}
+                  >
+                    <span className="truncate max-w-[160px]">{speaker}</span>
+                    {active && <X size={14} strokeWidth={2} aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+  
+          {(searchQuery || speakerFilter) && (
+            <p className="text-caption text-graphite" aria-live="polite">
+              Showing {segments.length} of {indexed.length} segment{indexed.length !== 1 ? 's' : ''}
+              {speakerFilter ? ` · ${speakerFilter}` : ''}
+              {searchQuery ? ` · “${searchQuery}”` : ''}
+            </p>
+          )}
         </div>
-      ) : (
-        <ol className="divide-y divide-graphite/40">
-          {segments.map((seg) => (
-            <li key={seg._key} className="py-24">
-              <p className="flex items-baseline gap-8 flex-wrap">
-                <span className="text-body-sm font-medium text-ink">
-                  <HighlightedText text={seg._speaker} query={searchQuery} />
-                </span>
-                <span className="text-caption text-graphite tabular">{formatTime(seg.startTime)}</span>
-              </p>
-              <p className="text-body-sm text-graphite mt-4">
-                <HighlightedText text={seg.text || ''} query={searchQuery} />
-              </p>
-            </li>
-          ))}
+  
+        {segments.length === 0 ? (
+          <div className="py-64 text-center">
+            <Mic size={24} strokeWidth={1.75} className="mx-auto mb-16 text-graphite" />
+            <p className="text-body-sm text-graphite">No segments match your filters.</p>
+            <button type="button" onClick={clearFilters} className="btn-quiet btn-sm mt-8 underline underline-offset-4">
+              Clear filters
+            </button>
+          </div>
+        ) : (
+          <ol className="divide-y divide-graphite/40">
+            {pausesLine && <PauseMark label={pausesLine} />}
+            {items.map((item, i) => {
+              if (item.type === 'pause') return <PauseMark key={`pause-${i}`} label={pauseLabel(item.pause)} />;
+              const seg = item.segment;
+              return (
+              <li key={seg._key} className="py-24">
+                <p className="flex items-baseline gap-8 flex-wrap">
+                  <span className="text-body-sm font-medium text-ink">
+                    <HighlightedText text={seg._speaker} query={searchQuery} />
+                  </span>
+                  <span className="text-caption text-graphite tabular">{formatTime(seg.startTime)}</span>
+                </p>
+                <p className="text-body-sm text-graphite mt-4">
+                  <HighlightedText text={seg.text || ''} query={searchQuery} />
+                </p>
+              </li>
+            );
+          })}
         </ol>
       )}
     </div>

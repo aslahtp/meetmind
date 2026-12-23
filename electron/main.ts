@@ -20,6 +20,8 @@ import { createRecordingsStorage } from './services/recordings-storage';
 import { transcribe } from './services/transcription';
 import { generateNotes } from './services/notes';
 import { applySpeakerNames } from './services/speakers';
+import { newClock, pauseClock, resumeClock, openPause, closePause, createPauseReminder } from './services/recording-pause';
+import { pauseLength } from './services/transcript-pauses';
 import { cleanTitle, sourceMeetingTitle, applyMeetingTitle, resolveMeetingSource } from './services/meeting-title';
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_MD_SYSTEM_PROMPT } from './services/prompts';
 import { registries, describeProviders } from './providers';
@@ -36,12 +38,12 @@ import { getPermissionStatus, requestPermission, openPermissionSettings } from '
 import { normalizeMacCaptureStrategy } from './audio/mac-capture';
 import { createAutoLaunch, HIDDEN_ARG } from './services/auto-launch';
 import { registerMainWindowIpc, openMainWindow, getMainWindow, isMainWindowVisible, sendToMainWindow, recheckMainWindow, getViewState } from './window/main-window';
-import { registerCaptureIpc, startCapture, stopCapture, destroyCapture } from './audio/capture-window';
+import { registerCaptureIpc, startCapture, stopCapture, setCapturePaused, destroyCapture } from './audio/capture-window';
 
 import type { DisplayMediaRequestHandlerHandlerRequest, IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, OpenDialogOptions, Streams } from 'electron';
 import type {
   AppState, CalendarAddInput, CalendarEventRef, CalendarOutcome, CalendarUpdatePatch, Config, FfmpegBinaryInfo, DetectedMeeting, EffectiveTheme, IpcInvokeMap, IpcSendMap, MacCaptureStrategy, Notes,
-  NotesPreview, OverlayState, ProcessingProgressStage, RecordingResult, RendererErrorReport, Session, SessionUpdate, TranscriptSegment,
+  NotesPreview, OverlayState, ProcessingProgressStage, RecordingClock, RecordingPause, RecordingResult, RecordingState, RendererErrorReport, Session, SessionUpdate, TranscriptSegment,
   UpdaterStatus,
 } from './shared';
 import type { ExtensionBroadcast } from './websocket-server';
@@ -69,7 +71,7 @@ function newSessionId(): string {
 
 // A recording or processing status, for the Chrome extension and the meeting overlay.
 interface StatusMessage extends ExtensionBroadcast {
-  type: 'RECORDING_STARTED' | 'RECORDING_STOPPED' | 'PROCESSING_PROGRESS' | 'PROCESSING_COMPLETE' | 'PROCESSING_ERROR' | 'PROCESSING_CANCELLED';
+  type: 'RECORDING_STARTED' | 'RECORDING_PAUSED' | 'RECORDING_RESUMED' | 'RECORDING_STOPPED' | 'PROCESSING_PROGRESS' | 'PROCESSING_COMPLETE' | 'PROCESSING_ERROR' | 'PROCESSING_CANCELLED';
   sessionId?: string;
   stage?: string;
   percent?: number;
@@ -118,9 +120,11 @@ const launchedHidden = !isMac && process.argv.includes(HIDDEN_ARG);
 // regenerated notes), the new page is created first and the old one is then moved to Notion's
 // trash, so each meeting keeps a single page and a failed upload never loses the old one.
 async function uploadSessionToNotion(sessionId: string, notes: Notes, transcript: TranscriptSegment[], config: Config) {
-  const previousUrl = db.getSession(sessionId)?.notion_page_url || null;
+  const session = db.getSession(sessionId);
+  const previousUrl = session?.notion_page_url || null;
   const url = await uploadToNotion(notes, transcript, config.notionPageId, config.notionToken, {
     includeTranscript: config.notionUploadTranscript !== false,
+    pauses: session?.pauses,
   });
   if (previousUrl && previousUrl !== url) {
     await trashNotionPage(previousUrl, config.notionToken);
@@ -168,13 +172,14 @@ async function generateAndStampNotes(
   transcript: TranscriptSegment[],
   config: Config,
   sttInfo: { provider: string; model: string },
-  session: Pick<Session, 'meeting_title' | 'calendar_event'> | null,
+  session: Pick<Session, 'meeting_title' | 'calendar_event' | 'pauses'> | null,
   sendProgress?: SendProgress,
 ) {
   const reportProgress = sendProgress ? notesProgressReporter(sendProgress) : null;
   const result = await generateNotes(transcript, config, {
     meetingTitle: session?.meeting_title || '',
     calendarEvent: session?.calendar_event,
+    pauses: session?.pauses,
     onPreview: (preview) => {
       currentNotesPreview = { sessionId, ...preview };
       sendToRenderer('notes:preview', currentNotesPreview);
@@ -471,6 +476,17 @@ function updateTrayMenu() {
     menuItems.push({ type: 'separator' });
   }
 
+  const recording = recordingState();
+  const paused = !!recording && recording.clock.pausedAt !== null;
+  tray.setToolTip(paused ? 'MeetMind: recording paused' : recording ? 'MeetMind: recording' : 'MeetMind');
+  if (recording) {
+    menuItems.push({
+      label: paused ? '▶ Resume Recording' : '⏸ Pause Recording',
+      enabled: recording.canPause,
+      click: () => { setRecordingPaused(!paused); },
+    });
+  }
+
   menuItems.push(
     {
       label: isRecording ? '⏹ Stop Recording' : '⏺ Start Recording',
@@ -507,7 +523,10 @@ function updateTrayMenu() {
 // ── Recording helpers ────────────────────────────────────────────────────────
 
 let currentSessionId: string | null = null;
-let recordingStartedAt: number | null = null;   // ms; lets a newly opened window show the right elapsed time
+let recordingClock: RecordingClock | null = null;   // recorded and paused time, for every surface that shows it
+let recordingPauses: RecordingPause[] = [];
+let pauseChange: Promise<RecordingResult> | null = null;   // a pause or resume waiting for the capture window
+let stoppingRecording = false;
 let captureMode: 'none' | 'renderer' | 'ffmpeg' = 'none';
 let rendererWriteStream: fs.WriteStream | null = null; // WriteStream for incremental renderer capture
 let rendererWebmPath: string | null = null; // Path to the in-progress .webm file
@@ -565,6 +584,70 @@ function handleCaptureLost(reason: string) {
     message: 'The recording stopped unexpectedly. What was captured so far is being processed.',
   });
   handleStopRecording();
+}
+
+/** The recording in progress, as the app, the overlay and the tray show it. */
+function recordingState(): RecordingState | null {
+  if (!isRecording || !currentSessionId || !recordingClock) return null;
+  return { sessionId: currentSessionId, clock: recordingClock, canPause: captureMode === 'renderer' };
+}
+
+// ── Pause / Resume ───────────────────────────────────────────────────────────
+
+// A forgotten pause loses the rest of the meeting, so remind; it never resumes by itself.
+const pauseReminder = createPauseReminder((pausedMs) => {
+  logger.info('The recording is still paused', { sessionId: currentSessionId, minutes: Math.round(pausedMs / 60000) });
+  if (!Notification.isSupported()) return;
+  const toast = new Notification({
+    title: 'Recording still paused',
+    body: `Paused for ${pauseLength(pausedMs / 1000)}. Click to open MeetMind and resume.`,
+    icon: nativeImage.createFromPath(path.join(appRoot, 'assets/icons/icon.png')),
+  });
+  toast.on('click', () => focusMainWindow());
+  toast.on('failed', (_e, error) => logger.warn('Pause reminder notification failed', { error }));
+  toast.show();
+});
+
+/** Shown only once the capture window confirms, so "Paused" always means nothing is recorded. */
+async function changePause(paused: boolean): Promise<RecordingResult> {
+  const before = recordingState();
+  if (!before || stoppingRecording) return { success: false, error: 'Not recording' };
+  const { sessionId } = before;
+  if ((before.clock.pausedAt !== null) === paused) return { success: true, sessionId };
+  if (!before.canPause) return { success: false, error: 'This recording can’t be paused.' };
+
+  const confirmed = await setCapturePaused(paused);
+  if (currentSessionId !== sessionId || !recordingClock) return { success: false, error: 'Not recording' };
+  if (!confirmed) return { success: false, error: `Couldn’t ${paused ? 'pause' : 'resume'} the recording. Try again.` };
+
+  if (paused) {
+    recordingClock = pauseClock(recordingClock);
+    recordingPauses = openPause(recordingPauses, recordingClock);
+    pauseReminder.start();
+  } else {
+    endPause();
+  }
+  db.updateSession(sessionId, { pauses: JSON.stringify(recordingPauses) });
+  updateTrayMenu();
+  sendToRenderer('recording:clock', recordingState());
+  broadcastStatus({ type: paused ? 'RECORDING_PAUSED' : 'RECORDING_RESUMED', sessionId });
+  logger.info(paused ? 'Recording paused' : 'Recording resumed', { sessionId });
+  return { success: true, sessionId };
+}
+
+function endPause() {
+  pauseReminder.stop();
+  if (!recordingClock || recordingClock.pausedAt === null) return;
+  const now = Date.now();
+  recordingPauses = closePause(recordingPauses, now - recordingClock.pausedAt);
+  recordingClock = resumeClock(recordingClock, now);
+}
+
+// One change at a time: a second click waits for the first.
+async function setRecordingPaused(paused: boolean): Promise<RecordingResult> {
+  while (pauseChange) await pauseChange;
+  pauseChange = changePause(paused).finally(() => { pauseChange = null; });
+  return pauseChange;
 }
 
 // ── Start / Stop recording ───────────────────────────────────────────────────
@@ -658,7 +741,8 @@ async function handleStartRecording(
     if (rendererOk) {
       captureMode = 'renderer';
       isRecording = true;
-      recordingStartedAt = Date.now();
+      recordingClock = newClock();
+      recordingPauses = [];
 
       // Open write stream so incoming chunks are appended to disk immediately
       const recordingsDir = getRecordingsDir();
@@ -669,7 +753,7 @@ async function handleStartRecording(
       rendererBytesWritten = 0;
 
       updateTrayMenu();
-      sendToRenderer('recording:started', { sessionId: currentSessionId });
+      sendToRenderer('recording:started', recordingState());
       broadcastStatus({ type: 'RECORDING_STARTED', sessionId: currentSessionId });
       logger.info('Recording started (renderer capture)', { sessionId: currentSessionId });
       attachCalendarEvent(currentSessionId, meeting);
@@ -690,9 +774,10 @@ async function handleStartRecording(
     captureMode = 'ffmpeg';
     await startRecording(currentSessionId);
     isRecording = true;
-    recordingStartedAt = Date.now();
+    recordingClock = newClock();
+    recordingPauses = [];
     updateTrayMenu();
-    sendToRenderer('recording:started', { sessionId: currentSessionId });
+    sendToRenderer('recording:started', recordingState());
     broadcastStatus({ type: 'RECORDING_STARTED', sessionId: currentSessionId });
     logger.info('Recording started (FFmpeg fallback)', { sessionId: currentSessionId });
     attachCalendarEvent(currentSessionId, meeting);
@@ -709,9 +794,12 @@ async function handleStartRecording(
 
 async function handleStopRecording(): Promise<RecordingResult> {
   const sessionId = currentSessionId;
-  if (!isRecording || !sessionId) return { success: false, error: 'Not recording' };
+  if (!isRecording || !sessionId || stoppingRecording) return { success: false, error: 'Not recording' };
+  stoppingRecording = true;
 
   try {
+    await pauseChange;
+    endPause();   // stopped while paused: the pause ends here
     let audioPath: string | undefined;
     const endedAt = new Date().toISOString();
     const recordingsDir = getRecordingsDir();
@@ -757,7 +845,7 @@ async function handleStopRecording(): Promise<RecordingResult> {
 
     captureMode = 'none';
     isRecording = false;
-    recordingStartedAt = null;
+    recordingClock = null;
 
     let durationSeconds: number | null = null;
     try {
@@ -776,6 +864,7 @@ async function handleStopRecording(): Promise<RecordingResult> {
       ended_at: endedAt,
       audio_path: audioPath,
       duration_seconds: durationSeconds,
+      pauses: recordingPauses.length ? JSON.stringify(recordingPauses) : null,
       status: 'transcribing',
     });
 
@@ -798,7 +887,7 @@ async function handleStopRecording(): Promise<RecordingResult> {
     rendererBytesWritten = 0;
     captureMode = 'none';
     isRecording = false;
-    recordingStartedAt = null;
+    recordingClock = null;
     destroyCapture();
     db.updateSession(sessionId, {
       status: 'error',
@@ -806,6 +895,8 @@ async function handleStopRecording(): Promise<RecordingResult> {
       ended_at: new Date().toISOString(),
     });
     return { success: false, error: errorMessage(err) };
+  } finally {
+    stoppingRecording = false;
   }
 }
 
@@ -1027,8 +1118,18 @@ function syncOverlayWithStatus(message: StatusMessage) {
         mode: 'recording',
         meeting: overlayState.mode === 'prompt' ? overlayState.meeting : meetingDetector.activeMeeting(),
         sessionId: message.sessionId,
-        startedAt: Date.now(),
+        clock: recordingState()?.clock,
+        canPause: recordingState()?.canPause,
       });
+      break;
+    case 'RECORDING_PAUSED':
+    case 'RECORDING_RESUMED':
+      // A hidden overlay stays hidden; it shows the right state when it next opens.
+      if (following) {
+        const next = { ...overlayState, clock: recordingState()?.clock };
+        if (overlayState.mode === 'hidden') overlayState = next;
+        else setOverlay(next);
+      }
       break;
     case 'RECORDING_STOPPED':
       if (following) setOverlay({ ...overlayState, mode: 'processing', stage: 'transcribing', percent: 0 });
@@ -1224,7 +1325,7 @@ function registerIpcHandlers() {
   // What a newly created (or reloaded) window needs to pick up where things are: the recording
   // and processing run in main, and the page it last showed.
   ipc.handle('app:state', () => ({
-    recording: isRecording ? { sessionId: currentSessionId, startedAt: recordingStartedAt } : null,
+    recording: recordingState(),
     processing: currentProcessing,
     notesPreview: currentNotesPreview,
     view: getViewState(),
@@ -1331,6 +1432,8 @@ function registerIpcHandlers() {
   );
 
   ipc.handle('recording:stop', () => handleStopRecording());
+  ipc.handle('recording:pause', () => setRecordingPaused(true));
+  ipc.handle('recording:resume', () => setRecordingPaused(false));
 
   // ── Meeting overlay ───────────────────────────────────────────────────────
   // overlay:ready / shown / closed / resize / move belong to the window itself (overlay-window.ts).
@@ -1343,6 +1446,8 @@ function registerIpcHandlers() {
   });
 
   ipc.handle('overlay:stop', () => handleStopRecording());
+  ipc.handle('overlay:pause', () => setRecordingPaused(true));
+  ipc.handle('overlay:resume', () => setRecordingPaused(false));
 
   ipc.handle('overlay:dismiss', () => {
     dismissPrompt();
@@ -1377,7 +1482,7 @@ function registerIpcHandlers() {
     },
     // Live meters: only worth sending while someone can see them.
     onLevels: (levels) => {
-      if (isMainWindowVisible()) sendToRenderer('recording:levels', levels);
+      if (isMainWindowVisible() && recordingClock?.pausedAt === null) sendToRenderer('recording:levels', levels);
     },
     onLost: handleCaptureLost,
   });
@@ -2289,6 +2394,7 @@ app.whenReady().then(async () => {
     onShowWindow: () => focusMainWindow(),
     onStatusRequest: () => ({
       recording: isRecording,
+      paused: typeof recordingClock?.pausedAt === 'number',
       sessionId: currentSessionId,
     }),
     sendToRenderer,

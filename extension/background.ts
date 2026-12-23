@@ -119,8 +119,10 @@ function parseDesktopMessage(data: unknown): DesktopToExtensionMessage | null {
 
   switch (msg.type) {
     case 'APP_STATUS':
-      return { type: 'APP_STATUS', recording: !!msg.recording, sessionId: text(msg.sessionId) };
+      return { type: 'APP_STATUS', recording: !!msg.recording, paused: !!msg.paused, sessionId: text(msg.sessionId) };
     case 'RECORDING_STARTED':
+    case 'RECORDING_PAUSED':
+    case 'RECORDING_RESUMED':
     case 'RECORDING_STOPPED':
       return { type: msg.type, sessionId: text(msg.sessionId) };
     case 'PROCESSING_PROGRESS':
@@ -244,16 +246,19 @@ function handleDesktopMessage(msg: DesktopToExtensionMessage) {
     case 'APP_STATUS':
       updateBadge('connected');
       if (activeMeetingTabId) {
-        sendToContentScript(activeMeetingTabId, { type: 'APP_STATUS', recording: msg.recording });
+        sendToContentScript(activeMeetingTabId, { type: 'APP_STATUS', recording: msg.recording, paused: msg.paused });
       }
       break;
 
     case 'RECORDING_STARTED':
+    case 'RECORDING_PAUSED':
+    case 'RECORDING_RESUMED':
       updateBadge('recording');
       if (activeMeetingTabId) {
         sendToContentScript(activeMeetingTabId, {
           type: 'UPDATE_OVERLAY',
           state: 'RECORDING',
+          paused: msg.type === 'RECORDING_PAUSED',
           sessionId: msg.sessionId,
         });
       }

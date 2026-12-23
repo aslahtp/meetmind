@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Loader2, Square, Mic, Monitor, AlertTriangle, X } from 'lucide-react';
+import { Loader2, Square, Pause, Play, Mic, Monitor, AlertTriangle, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { formatClock } from '../lib/format';
 import { audioMeter } from '../lib/audioMeter';
+import { recordedMs } from '../lib/pauses';
 import type { AudioLevels } from '../lib/audioMeter';
+import type { RecordingState } from '@shared';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -12,6 +14,9 @@ const BAR_COUNT = 5;
 
 /** Seconds of consecutive system-audio silence before the warning appears. */
 const SILENCE_THRESHOLD_SEC = 120; // 2 minutes
+
+const PAUSE_HINT = 'Nothing is recorded while paused. Your system may still show the microphone as in use.';
+const NO_PAUSE_HINT = 'This recording can’t be paused: it uses the FFmpeg fallback.';
 
 // ── Level Meter ──────────────────────────────────────────────────────────────
 
@@ -78,17 +83,18 @@ function SilenceWarning({ seconds, onDismiss }: { seconds: number; onDismiss: ()
 // ── Recording Bar ────────────────────────────────────────────────────────────
 
 // Hairline band under the top bar while a recording is live. Elapsed time is
-// derived from the App-level start timestamp, so it survives remounts.
+// derived from the recording clock main keeps, so it survives remounts and leaves out pauses.
 // `audioLevels` is { mic: 0–1, system: 0–1 } updated ~30 fps from the capture
 // AnalyserNodes via audioMeter or passed directly as a prop.
 export interface RecordingBarProps {
-  /** `Date.now()` when the recording started. */
-  startedAt?: number | null;
+  /** Null for the moment between the click and main confirming the start. */
+  recording?: RecordingState | null;
   onStop?: () => unknown;
+  onSetPaused?: (paused: boolean) => unknown;
   audioLevels?: AudioLevels;
 }
 
-export default function RecordingBar({ startedAt, onStop, audioLevels: propAudioLevels }: RecordingBarProps) {
+export default function RecordingBar({ recording, onStop, onSetPaused, audioLevels: propAudioLevels }: RecordingBarProps) {
   const [internalLevels, setInternalLevels] = useState(() => audioMeter.getLevels());
 
   useEffect(() => {
@@ -98,6 +104,9 @@ export default function RecordingBar({ startedAt, onStop, audioLevels: propAudio
   const audioLevels = propAudioLevels ?? internalLevels;
   const [now, setNow] = useState(() => Date.now());
   const [stopping, setStopping] = useState(false);
+  const [pausing, setPausing] = useState(false);
+  const clock = recording?.clock;
+  const paused = clock ? clock.pausedAt !== null : false;
 
   // Silence tracking: count consecutive seconds of system-audio silence.
   const [systemSilenceSec, setSystemSilenceSec] = useState(0);
@@ -109,8 +118,9 @@ export default function RecordingBar({ startedAt, onStop, audioLevels: propAudio
     return () => clearInterval(interval);
   }, []);
 
-  // Track system-audio silence on a 1-second tick.
+  // Track system-audio silence on a 1-second tick. Paused time is neither silent nor heard.
   useEffect(() => {
+    if (paused) return undefined;
     const tick = setInterval(() => {
       // Treat anything below a very small threshold as silence.
       if (lastSystemLevelRef.current < 0.01) {
@@ -121,14 +131,23 @@ export default function RecordingBar({ startedAt, onStop, audioLevels: propAudio
       }
     }, 1000);
     return () => clearInterval(tick);
-  }, []);
+  }, [paused]);
 
   // Keep ref in sync with the latest system level.
   useEffect(() => {
     lastSystemLevelRef.current = audioLevels?.system ?? 0;
   }, [audioLevels?.system]);
 
-  const elapsed = startedAt ? (now - startedAt) / 1000 : 0;
+  const elapsed = clock ? recordedMs(clock, now) / 1000 : 0;
+
+  const handlePause = async () => {
+    setPausing(true);
+    try {
+      await onSetPaused?.(!paused);
+    } finally {
+      setPausing(false);
+    }
+  };
 
   const handleStop = async () => {
     setStopping(true);
@@ -141,40 +160,59 @@ export default function RecordingBar({ startedAt, onStop, audioLevels: propAudio
 
   const micLevel = audioLevels?.mic ?? 0;
   const sysLevel = audioLevels?.system ?? 0;
-  const showSilenceWarning = systemSilenceSec >= SILENCE_THRESHOLD_SEC && !silenceDismissed;
+  const showSilenceWarning = systemSilenceSec >= SILENCE_THRESHOLD_SEC && !silenceDismissed && !paused;
 
   return (
     <div className="flex-shrink-0 border-b border-ink bg-paper fade-in">
       {/* ── Main row ───────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-16 px-24 py-8">
         <div className="flex items-center gap-16 min-w-0">
-          <span className="dot dot-signal dot-live" aria-hidden="true" />
-          <span className="eyebrow text-signal">Recording</span>
+          <span className={`dot ${paused ? 'dot-graphite' : 'dot-signal dot-live'}`} aria-hidden="true" />
+          <span className={`eyebrow ${paused ? 'text-ink' : 'text-signal'}`} role="status">{paused ? 'Paused' : 'Recording'}</span>
 
-          {/* Level meters */}
-          <div className="flex items-center gap-16">
-            <LevelMeter level={micLevel} label="Microphone level" icon={Mic} muted={micLevel < 0.01} />
-            <LevelMeter level={sysLevel} label="System audio level" icon={Monitor} muted={sysLevel < 0.01} />
-          </div>
+          {!paused && (
+            <div className="flex items-center gap-16">
+              <LevelMeter level={micLevel} label="Microphone level" icon={Mic} muted={micLevel < 0.01} />
+              <LevelMeter level={sysLevel} label="System audio level" icon={Monitor} muted={sysLevel < 0.01} />
+            </div>
+          )}
 
           <span role="timer" aria-label="Recording time" className="tabular text-body-sm font-medium text-ink">
             {formatClock(elapsed)}
           </span>
+
+          {paused && (
+            <span className="text-caption text-graphite truncate" title={PAUSE_HINT}>Nothing is recorded until you resume.</span>
+          )}
         </div>
 
-        <button type="button" onClick={handleStop} disabled={stopping} className="btn-ink btn-sm">
-          {stopping ? (
-            <>
-              <Loader2 size={14} strokeWidth={2} className="spinner" />
-              Finalizing…
-            </>
-          ) : (
-            <>
-              <Square size={12} strokeWidth={2} fill="currentColor" />
-              Stop recording
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-8 flex-shrink-0">
+          <button
+            type="button"
+            onClick={handlePause}
+            disabled={pausing || stopping || !recording?.canPause}
+            title={recording && !recording.canPause ? NO_PAUSE_HINT : paused ? undefined : PAUSE_HINT}
+            className="btn-ghost btn-sm"
+          >
+            {paused
+              ? <Play size={12} strokeWidth={2} fill="currentColor" aria-hidden="true" />
+              : <Pause size={12} strokeWidth={2} fill="currentColor" aria-hidden="true" />}
+            {paused ? 'Resume' : 'Pause'}
+          </button>
+          <button type="button" onClick={handleStop} disabled={stopping} className="btn-ink btn-sm">
+            {stopping ? (
+              <>
+                <Loader2 size={14} strokeWidth={2} className="spinner" />
+                Finalizing…
+              </>
+            ) : (
+              <>
+                <Square size={12} strokeWidth={2} fill="currentColor" />
+                Stop recording
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* ── Silence warning ────────────────────────────────────────────────── */}

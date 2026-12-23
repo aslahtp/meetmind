@@ -3,6 +3,7 @@
 
 import type { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
+import type { Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import type { Session } from '@shared';
 import { createProfile, launchApp, playTone, quitApp, screenshot, type RunningApp } from './app';
@@ -11,7 +12,7 @@ import { fakeAssemblyAI, serveCalendar, serveNotesModel, type FeedEvent } from '
 const RECORD_MS = 4000;
 
 /** Call it at the top of a test file: it starts the app before the tests and cleans up after them. */
-export function useMeetMind({ name, events }: { name: string; events: FeedEvent[] }) {
+export function useMeetMind({ name, events = [], config = {} }: { name: string; events?: FeedEvent[]; config?: Record<string, unknown> }) {
   let calendar: Awaited<ReturnType<typeof serveCalendar>>;
   let model: Awaited<ReturnType<typeof serveNotesModel>>;
   let profile: string;
@@ -53,15 +54,22 @@ export function useMeetMind({ name, events }: { name: string; events: FeedEvent[
     }, { timeout: 30_000, interval: 250 }).toBe('complete');
   }
 
-  /** Runs `begin` (which starts a recording), records for a moment, stops, and waits for the notes. */
-  async function recordMeeting(begin: () => Promise<void>) {
+  /**
+   * Runs `begin` (which starts a recording), records for a moment, stops, and waits for the notes.
+   * `during` replaces the moment and the stop.
+   */
+  async function recordMeeting(begin: () => Promise<void>, during?: () => Promise<void>) {
     const before = new Set((await sessions()).map((s) => s.id));
     const promptsBefore = model.prompts.length;
     await begin();
     await button('Stop recording').waitFor();
     const [created] = (await sessions()).filter((s) => !before.has(s.id));
-    await page().waitForTimeout(RECORD_MS);
-    await button('Stop recording').click();
+    if (during) {
+      await during();
+    } else {
+      await page().waitForTimeout(RECORD_MS);
+      await button('Stop recording').click();
+    }
     await waitForNotes(created.id, promptsBefore);
     return created.id;
   }
@@ -100,6 +108,7 @@ export function useMeetMind({ name, events }: { name: string; events: FeedEvent[
       llmProvider: 'custom',
       llmModels: { custom: 'e2e-model' },
       customLlmBaseUrl: model.baseUrl,
+      ...config,
     });
     tone = playTone(profile);
     await start();
@@ -122,8 +131,14 @@ export function useMeetMind({ name, events }: { name: string; events: FeedEvent[
     if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
   });
 
+  /** The floating meeting overlay (its own window, shown when `meetingDetection` is on). */
+  async function overlay() {
+    const isOverlay = (p: Page) => p.url().includes('overlay.html');
+    return running.app.windows().find(isOverlay) ?? running.app.waitForEvent('window', { predicate: isOverlay, timeout: 10_000 });
+  }
+
   return {
-    page, button, dialog, nav, prompts, lastPrompt, session, restart, waitForNotes, recordMeeting, openMeeting,
+    page, overlay, button, dialog, nav, prompts, lastPrompt, session, restart, waitForNotes, recordMeeting, openMeeting,
     regenerateNotes, toggleNotesSetting, shot,
   };
 }

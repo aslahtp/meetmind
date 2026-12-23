@@ -32,8 +32,10 @@ type ExtensionToDesktopMessage =
 
 /** Sent by the desktop app: the status on connect and on each heartbeat, then pipeline broadcasts. */
 type DesktopToExtensionMessage =
-  | { type: 'APP_STATUS'; recording: boolean; sessionId?: string }
+  | { type: 'APP_STATUS'; recording: boolean; paused?: boolean; sessionId?: string }
   | { type: 'RECORDING_STARTED'; sessionId?: string }
+  | { type: 'RECORDING_PAUSED'; sessionId?: string }
+  | { type: 'RECORDING_RESUMED'; sessionId?: string }
   | { type: 'RECORDING_STOPPED'; sessionId?: string }
   | { type: 'PROCESSING_PROGRESS'; stage?: string; percent?: number; sessionId?: string }
   | { type: 'PROCESSING_COMPLETE'; notionUrl?: string | null; sessionId?: string }
@@ -43,7 +45,7 @@ type DesktopToExtensionMessage =
 
 /** `UPDATE_OVERLAY` carries one of these, told apart by `state`. */
 type UpdateOverlayMessage =
-  | { type: 'UPDATE_OVERLAY'; state: 'RECORDING'; sessionId?: string }
+  | { type: 'UPDATE_OVERLAY'; state: 'RECORDING'; paused?: boolean; sessionId?: string }
   | { type: 'UPDATE_OVERLAY'; state: 'PROCESSING'; stage?: string; percent?: number }
   | { type: 'UPDATE_OVERLAY'; state: 'COMPLETE'; notionUrl?: string | null; sessionId?: string }
   | { type: 'UPDATE_OVERLAY'; state: 'ERROR'; error?: string };
@@ -69,7 +71,7 @@ type BackgroundToContentMessage =
   | UpdateOverlayMessage
   | { type: 'WS_CONNECTED' }
   | { type: 'APP_OFFLINE' }
-  | { type: 'APP_STATUS'; recording: boolean };
+  | { type: 'APP_STATUS'; recording: boolean; paused?: boolean };
 
 // ── Content script <-> overlay iframe (window.postMessage) ───────────────────
 
@@ -77,7 +79,7 @@ type ContentToOverlayMessage =
   | { type: 'INIT'; meetingUrl: string; meetingTitle: string; appConnected: boolean }
   | { type: 'APP_CONNECTED' }
   | { type: 'APP_OFFLINE' }
-  | { type: 'APP_STATUS'; recording: boolean }
+  | { type: 'APP_STATUS'; recording: boolean; paused?: boolean }
   | UpdateOverlayMessage;
 
 type OverlayToContentMessage =

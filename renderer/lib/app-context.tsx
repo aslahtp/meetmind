@@ -6,6 +6,7 @@ import type {
   NotesPreview,
   ProviderDescriptors,
   RecordingResult,
+  RecordingState,
   RendererConfig,
   Session,
   ThemeSetting,
@@ -66,10 +67,12 @@ export interface AppContextValue {
   setTheme: (theme: ThemeSetting) => Promise<void>;
   isRecording: boolean;
   recordingSessionId: string | null;
-  recordingStartedAt: number | null;
+  /** The recording in progress: its clock, and whether it can be paused. */
+  recording: RecordingState | null;
   /** Called as a click handler it receives the event, which is ignored. */
   startRecording: (meeting?: RecordingRequest | SyntheticEvent) => Promise<RecordingResult>;
   stopRecording: () => Promise<RecordingResult>;
+  setRecordingPaused: (paused: boolean) => Promise<void>;
   processing: ProcessingState | null;
   trackProcessing: (sessionId: string) => void;
   notesPreview: NotesPreview | null;

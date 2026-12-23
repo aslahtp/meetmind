@@ -5,6 +5,7 @@ import type initSqlJs from 'sql.js';
 import type { NewSession, Notes, Session, SessionUpdate } from '../shared';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
+import { sanitizePauses } from '../services/transcript-pauses';
 import { sanitizeCalendarEvent } from '../calendar/event-context';
 import { sanitizeNotes, sanitizeTranscript } from '../services/notes-sanitize';
 
@@ -92,6 +93,8 @@ async function initialize() {
   if (!cols.includes('meeting_platform')) database.run('ALTER TABLE sessions ADD COLUMN meeting_platform TEXT');
   // Added in 4.23.0: the calendar event the meeting was recorded in (MeetingCalendarEvent as JSON).
   if (!cols.includes('calendar_event')) database.run('ALTER TABLE sessions ADD COLUMN calendar_event TEXT');
+  // Added in 4.25.0: where the recording was paused (RecordingPause[] as JSON).
+  if (!cols.includes('pauses')) database.run('ALTER TABLE sessions ADD COLUMN pauses TEXT');
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_started_at ON sessions(started_at DESC)`);
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status)`);
   persist();
@@ -130,7 +133,7 @@ function createSession(session: NewSession) {
 
 function updateSession(id: string, updates: SessionUpdate) {
   const d = ensureDb();
-  const allowed = ['title', 'meeting_title', 'meeting_url', 'started_at', 'ended_at', 'duration_seconds', 'audio_path', 'transcript', 'notes', 'notion_page_url', 'status', 'last_error', 'audio_deleted_at', 'calendar_event'];
+  const allowed = ['title', 'meeting_title', 'meeting_url', 'started_at', 'ended_at', 'duration_seconds', 'audio_path', 'transcript', 'notes', 'notion_page_url', 'status', 'last_error', 'audio_deleted_at', 'calendar_event', 'pauses'];
   const keys = Object.keys(updates).filter((k) => allowed.includes(k));
   if (keys.length === 0) return;
 
@@ -208,13 +211,14 @@ function deserializeSession(row: initSqlJs.ParamsObject): Session;
 function deserializeSession(row: null | undefined): null;
 function deserializeSession(row: initSqlJs.ParamsObject | null | undefined): Session | null {
   if (!row) return null;
-  // The columns are Session's fields (transcript, notes and calendar_event stored as JSON text).
+  // The columns are Session's fields (transcript, notes, calendar_event and pauses stored as JSON text).
   return {
     ...row,
     // Type-checked on the way out: a wrongly typed field in an old row must not break the UI.
     transcript: sanitizeStoredTranscript(safeJsonParse<unknown>(row.transcript, [])),
     notes:      sanitizeNotes(safeJsonParse<Notes | null>(row.notes, null)),
     calendar_event: sanitizeCalendarEvent(safeJsonParse<unknown>(row.calendar_event, null)),
+    pauses:     sanitizePauses(safeJsonParse<unknown>(row.pauses, null)),
   } as unknown as Session;
 }
 

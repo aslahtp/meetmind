@@ -22,6 +22,7 @@ let meetingUrl   = '';
 let meetingTitle = '';
 let notionUrl: string | null = null;
 let timerSeconds = 0;
+let paused = false;   // the app paused the recording; pausing and resuming are done there
 let timerInterval: number | undefined;
 let processingStage  = '';
 let processingPercent = 0;
@@ -124,7 +125,7 @@ function buildDockUI() {
   const mark = brandMark('', 'dock');
 
   let statusClass = 'dock-status idle';
-  if (isRecording) statusClass = 'dock-status recording';
+  if (isRecording) statusClass = paused ? 'dock-status offline' : 'dock-status recording';
   else if (isProcessing) statusClass = 'dock-status processing';
   else if (isOffline) statusClass = 'dock-status offline';
   else if (isComplete) statusClass = 'dock-status complete';
@@ -203,7 +204,7 @@ function buildIdleUI() {
 function buildRecordingUI() {
   const pill = el('div', { class: 'pill compact recording-active' });
 
-  const dot = el('span', { class: 'dot recording', title: 'Recording' });
+  const dot = el('span', { class: paused ? 'dot offline' : 'dot recording', title: paused ? 'Paused' : 'Recording' });
   const time = el('span', {
     class: 'pill-label timer-label',
     id: 'timer-display',
@@ -219,7 +220,9 @@ function buildRecordingUI() {
   btn.appendChild(iconSquare());
   btn.addEventListener('click', stopRecording);
 
-  pill.append(dot, time, btn);
+  pill.append(dot);
+  if (paused) pill.append(pillLabel('Paused'));
+  pill.append(time, btn);
   return addMinimizeControl(pill);
 }
 
@@ -339,10 +342,19 @@ function buildOfflineUI() {
 
 // ── Timer ─────────────────────────────────────────────────────────────────────
 
+function showRecording(nowPaused: boolean) {
+  if (currentState === State.RECORDING && paused === nowPaused) return;
+  if (currentState !== State.RECORDING) startTimer();
+  currentState = State.RECORDING;
+  paused = nowPaused;
+  render();
+}
+
 function startTimer() {
   stopTimer();
   timerSeconds = 0;
   timerInterval = setInterval(() => {
+    if (paused) return;
     timerSeconds++;
     const display = document.getElementById('timer-display');
     if (display) display.textContent = formatTime(timerSeconds);
@@ -417,11 +429,11 @@ function parseHostMessage(data: unknown): ContentToOverlayMessage | null {
     case 'APP_OFFLINE':
       return { type: msg.type };
     case 'APP_STATUS':
-      return { type: 'APP_STATUS', recording: !!msg.recording };
+      return { type: 'APP_STATUS', recording: !!msg.recording, paused: !!msg.paused };
     case 'UPDATE_OVERLAY':
       switch (msg.state) {
         case 'RECORDING':
-          return { type: 'UPDATE_OVERLAY', state: 'RECORDING', sessionId: text(msg.sessionId) };
+          return { type: 'UPDATE_OVERLAY', state: 'RECORDING', paused: !!msg.paused, sessionId: text(msg.sessionId) };
         case 'PROCESSING':
           return {
             type: 'UPDATE_OVERLAY',
@@ -478,11 +490,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 
     case 'APP_STATUS':
       if (msg.recording) {
-        if (currentState !== State.RECORDING) {
-          currentState = State.RECORDING;
-          startTimer();
-          render();
-        }
+        showRecording(!!msg.paused);
       } else if (currentState === State.APP_OFFLINE) {
         currentState = State.IDLE;
         render();
@@ -492,11 +500,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     case 'UPDATE_OVERLAY':
       switch (msg.state) {
         case 'RECORDING':
-          if (currentState !== State.RECORDING) {
-            currentState = State.RECORDING;
-            startTimer();
-            render();
-          }
+          showRecording(!!msg.paused);
           break;
 
         case 'PROCESSING':

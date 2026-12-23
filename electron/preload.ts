@@ -143,6 +143,8 @@ const meetmind = {
     start: (sessionId, meetingUrl, meetingTitle, calendarEvent) =>
       ipcRenderer.invoke('recording:start', sessionId, meetingUrl, meetingTitle, calendarEvent),
     stop: () => ipcRenderer.invoke('recording:stop'),
+    pause: () => ipcRenderer.invoke('recording:pause'),
+    resume: () => ipcRenderer.invoke('recording:resume'),
     listDevices: () => ipcRenderer.invoke('audio:list-devices'),
     probeDevice: (device) => ipcRenderer.invoke('audio:probe-device', device),
     // Linux: the audio server (PulseAudio / PipeWire) and whether FFmpeg can record from it.
@@ -276,6 +278,7 @@ const meetmind = {
       'recording:stopped',
       'recording:error',
       'recording:warning',
+      'recording:clock',
       'recording:levels',
       'processing:progress',
       'processing:complete',

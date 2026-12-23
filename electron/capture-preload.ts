@@ -16,6 +16,8 @@ const meetmindCapture = {
   // options: { requireSystemAudio }: fail rather than record the mic alone (main can fall back).
   onStart: (callback) => subscribe<CaptureStartOptions | undefined>('capture:start', (options) => callback(options || {})),
   onStop:  (callback) => subscribe('capture:stop', () => callback()),
+  onSetPaused: (callback) => subscribe<boolean>('capture:set-paused', callback),
+  pausedSet: (paused) => ipcRenderer.send('capture:paused-set', paused),
   started: (sources) => ipcRenderer.send('capture:started', sources),
   failed:  (error) => ipcRenderer.send('capture:failed', error),
   chunk:   (buffer) => ipcRenderer.send('capture:chunk', buffer),

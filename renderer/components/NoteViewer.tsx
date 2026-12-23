@@ -727,6 +727,7 @@ export default function NoteViewer({ session, onBack, onRefresh }: NoteViewerPro
               )}
               <TranscriptViewer
                 transcript={normalizedTranscript}
+                pauses={session.pauses}
                 // A pasted transcript has no speakers to name: every paragraph is "Speaker".
                 onRenameSpeakers={session.source === 'transcript' ? undefined : () => setRenamingSpeakers(true)}
                 renameDisabledReason={renameSpeakersDisabledReason}

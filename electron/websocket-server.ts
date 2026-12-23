@@ -8,7 +8,7 @@ interface ExtensionHandlers {
   onStartRecording?: (request: { meetingUrl: string; meetingTitle: string }) => void;
   onStopRecording?: () => void;
   onShowWindow?: () => void;
-  onStatusRequest?: () => { recording: boolean; sessionId?: string | null };
+  onStatusRequest?: () => { recording: boolean; paused?: boolean; sessionId?: string | null };
   sendToRenderer?: (channel: string, payload?: unknown) => void;
 }
 
@@ -128,10 +128,11 @@ function attachHandlers(server: WebSocketServer, port: number, handlers: Extensi
       });
 
       try {
-        const status = handlers.onStatusRequest?.() || { recording: false, sessionId: null };
+        const status = handlers.onStatusRequest?.() || { recording: false, paused: false, sessionId: null };
         ws.send(JSON.stringify({
           type: 'APP_STATUS',
           recording: !!status.recording,
+          paused: !!status.paused,
           sessionId: status.sessionId || null,
         }));
       } catch (err) {
@@ -201,10 +202,11 @@ function handleExtensionMessage(message: ExtensionMessage, ws: WebSocket, handle
         break;
 
       case 'APP_STATUS': {
-        const status = handlers.onStatusRequest?.() || { recording: false, sessionId: null };
+        const status = handlers.onStatusRequest?.() || { recording: false, paused: false, sessionId: null };
         ws.send(JSON.stringify({
           type: 'APP_STATUS',
           recording: !!status.recording,
+          paused: !!status.paused,
           sessionId: status.sessionId || null,
         }));
         break;

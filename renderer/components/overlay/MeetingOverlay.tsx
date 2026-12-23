@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, Square, X, Loader2 } from 'lucide-react';
+import { Mic, Pause, Play, Square, X, Loader2 } from 'lucide-react';
 import { IconButton, ProgressBar } from '../ui/index';
 import { formatClock } from '../../lib/format';
 import { useNow } from '../../lib/hooks';
 import { STAGE_LABELS } from '../../lib/status';
 import { errorMessage } from '../../lib/errors';
-import type { Outcome, OverlayMode, OverlayState, ProcessingProgressStage } from '@shared';
+import { recordedMs } from '../../lib/pauses';
+import type { Outcome, OverlayMode, OverlayState, ProcessingProgressStage, RecordingClock } from '@shared';
 
 // The floating meeting overlay: one compact row (brand tile, two-line status, one action, close).
 // Main owns all state and pushes it on overlay:state; this component only renders it, animates it
@@ -80,9 +81,9 @@ function Close({ label = 'Hide', onClick }: CloseProps) {
   );
 }
 
-function Elapsed({ startedAt }: { startedAt?: number }) {
+function Elapsed({ clock }: { clock?: RecordingClock }) {
   const now = useNow(1000);
-  return <span className="tabular">{formatClock(startedAt ? (now - startedAt) / 1000 : 0)}</span>;
+  return <span className="tabular">{formatClock(clock ? recordedMs(clock, now) / 1000 : 0)}</span>;
 }
 
 // The row's content after the tile. Keyed by mode, so each state slides in; only the content
@@ -177,7 +178,8 @@ export default function MeetingOverlay() {
 
   // A new mode starts clean: no leftover error or disabled buttons.
   const mode = state?.mode;
-  useEffect(() => { setBusy(false); setError(''); }, [mode]);
+  const paused = typeof state?.clock?.pausedAt === 'number';
+  useEffect(() => { setBusy(false); setError(''); }, [mode, paused]);
 
   // The window is sized to the card; report the card's height whenever it changes. The first
   // report also acknowledges the state to main, which replaces a window that never does.
@@ -209,14 +211,14 @@ export default function MeetingOverlay() {
 
   if (phase === 'closed' || !state) return null;
 
-  const { meeting, startedAt, sessionId } = state;
+  const { meeting, clock, canPause, sessionId } = state;
   // Collapse straight away on click; main confirms with a hidden state, which is then a no-op.
   const dismiss = () => { close(); api.dismiss(); };
   const meetingName = meeting?.title || meeting?.platformLabel || '';
 
   const BADGES: Partial<Record<OverlayMode, string>> = {
     prompt: 'dot-mint',
-    recording: 'dot-signal dot-live',
+    recording: paused ? 'dot-graphite' : 'dot-signal dot-live',
     ended: 'dot-graphite',
     complete: 'dot-mint',
     error: 'dot-signal',
@@ -242,9 +244,20 @@ export default function MeetingOverlay() {
     row = (
       <>
         <Status
-          label={<>Recording · <Elapsed startedAt={startedAt} /></>}
-          detail={error || meetingName || 'System audio and mic'}
+          label={<>{paused ? 'Paused' : 'Recording'} · <Elapsed clock={clock} /></>}
+          detail={error || (paused ? 'Not recording' : meetingName || 'Audio and mic')}
+          title={meetingName || undefined}
         />
+        <IconButton
+          label={paused ? 'Resume recording' : 'Pause recording'}
+          title={!canPause ? 'This recording can’t be paused' : paused ? 'Resume recording' : 'Pause recording'}
+          disabled={busy || !canPause}
+          onClick={() => run(paused ? api.resume : api.pause)}
+        >
+          {paused
+            ? <Play size={14} strokeWidth={2} fill="currentColor" aria-hidden="true" />
+            : <Pause size={14} strokeWidth={2} fill="currentColor" aria-hidden="true" />}
+        </IconButton>
         <button type="button" className="btn btn-ink btn-sm" disabled={busy} onClick={() => run(api.stop)}>
           {busy ? <Spinner /> : <Square size={10} strokeWidth={2} fill="currentColor" aria-hidden="true" />}
           Stop
@@ -257,7 +270,7 @@ export default function MeetingOverlay() {
       <>
         <Status
           label="Meeting ended?"
-          detail={error || <p className="text-caption leading-tight text-graphite truncate">Recorded <Elapsed startedAt={startedAt} /></p>}
+          detail={error || <p className="text-caption leading-tight text-graphite truncate">Recorded <Elapsed clock={clock} /></p>}
         />
         <button type="button" className="btn btn-sunshine btn-sm" disabled={busy} onClick={() => run(api.stop)}>
           {busy && <Spinner />}

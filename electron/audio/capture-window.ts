@@ -41,12 +41,14 @@ interface CaptureHooks {
 const isDev = process.env.NODE_ENV === 'development';
 const READY_TIMEOUT_MS = 10000;   // from creation to the page reporting it has loaded
 const STOP_TIMEOUT_MS = 15000;    // from capture:stop to the "all chunks sent" sentinel
+const PAUSE_TIMEOUT_MS = 3000;    // from capture:set-paused to its answer
 
 let win: BrowserWindow | null = null;
 let capturing = false;     // between a successful start and the stop
 let onReady: ((error?: Error) => void) | null = null;                    // while the page loads
 let onStartResult: ((result: CaptureStartResult) => void) | null = null;  // while waiting for capture:started / failed
 let onStopDone: (() => void) | null = null;                               // while waiting for the sentinel
+let onPausedSet: ((paused: boolean | null) => void) | null = null;       // while waiting for capture:paused-set
 let hooks: CaptureHooks = {};
 let ipcRegistered = false;
 
@@ -68,6 +70,7 @@ function lost(reason: string, detail?: Record<string, unknown>) {
   destroyWindow();
   onReady?.(new Error(reason));
   onStartResult?.({ ok: false, error: reason });
+  onPausedSet?.(null);
   if (onStopDone) onStopDone();
   else if (wasCapturing) hooks.onLost?.(reason);
 }
@@ -178,6 +181,29 @@ async function stopCapture() {
   destroyWindow();
 }
 
+/**
+ * Pauses or resumes the recorder; its streams stay open, so resuming is instant and nothing is
+ * recorded in between. True once the page confirms. If it doesn't, it is told to go back, so the
+ * recorder never does something else than the app shows.
+ */
+async function setCapturePaused(paused: boolean): Promise<boolean> {
+  const alive = aliveWindow();
+  if (!alive || !capturing || onPausedSet) return false;
+  const answer = await new Promise<boolean | null>((resolve) => {
+    const timer = setTimeout(() => onPausedSet?.(null), PAUSE_TIMEOUT_MS);
+    onPausedSet = (value) => {
+      clearTimeout(timer);
+      onPausedSet = null;
+      resolve(value);
+    };
+    alive.webContents.send('capture:set-paused', paused);
+  });
+  if (answer === paused) return true;
+  logger.error('The recorder did not confirm', { paused, answer });
+  aliveWindow()?.webContents.send('capture:set-paused', !paused);
+  return false;
+}
+
 function destroyCapture() {
   onStartResult?.({ ok: false, error: 'cancelled' });
   onStopDone?.();
@@ -214,6 +240,7 @@ function registerCaptureIpc(nextHooks: CaptureHooks = {}) {
   ipcMain.on('capture:failed', (event, error) => {
     if (fromCapture(event)) onStartResult?.({ ok: false, error: String(error || 'capture failed') });
   });
+  ipcMain.on('capture:paused-set', (event, paused) => { if (fromCapture(event)) onPausedSet?.(paused === true); });
   ipcMain.on('capture:chunk', (event, buffer) => { if (fromCapture(event)) hooks.onChunk?.(buffer); });
   ipcMain.on('capture:levels', (event, levels) => { if (fromCapture(event) && capturing) hooks.onLevels?.(levels); });
   // Zero-length sentinel: every chunk has been sent.
@@ -221,4 +248,4 @@ function registerCaptureIpc(nextHooks: CaptureHooks = {}) {
 }
 
 export type { CaptureSources, CaptureStartResult, CaptureLevels, CaptureHooks };
-export { registerCaptureIpc, startCapture, stopCapture, destroyCapture, probeCaptureWindow };
+export { registerCaptureIpc, startCapture, stopCapture, setCapturePaused, destroyCapture, probeCaptureWindow };
