@@ -24,6 +24,7 @@ import type {
   CalendarSource,
   CalendarUpdatePatch,
 } from './calendar';
+import type { BackupInfo, BackupOptions, BackupProgress, OpenedBackup, RestoreResult } from './backup';
 import type { OverlayMode, OverlayState } from './overlay';
 import type { ListedModel, ProviderDescriptors, ProviderListModelsInput, ProviderTestInput } from './providers';
 import type {
@@ -44,6 +45,9 @@ import type { UpdaterActionResult, UpdaterState } from './updater';
  * Narrow with `if (!r.success)` / `if (r.success)` (needs `strictNullChecks`, which is on).
  */
 export type Outcome<T = unknown> = ({ success: true } & T) | { success: false; error: string };
+
+/** An Outcome for work the user can call off; `cancelled` then says there is nothing to report. */
+export type BackupOutcome<T> = ({ success: true } & T) | { success: false; error: string; cancelled?: boolean };
 
 export interface LogEntry {
   timestamp: string;
@@ -251,6 +255,18 @@ export interface IpcInvokeMap {
   'storage:delete-all': Handler<[], Outcome<StorageCleanupCounts & { skipped: number }>>;
   'storage:open-folder': Handler<[], Outcome>;
 
+  // Backup and restore (Settings › Storage). `cancelled` when the user closed the picker or stopped it.
+  'backup:info': Handler<[], BackupInfo>;
+  'backup:create': Handler<[options: BackupOptions], BackupOutcome<{ name: string; bytes: number; meetings: number }>>;
+  /** Shows the last backup made in its folder. */
+  'backup:reveal': Handler<[], void>;
+  /** Asks for a file and opens it; `backup:close` lets go of it. */
+  'backup:choose': Handler<[], BackupOutcome<OpenedBackup>>;
+  'backup:unlock': Handler<[password: string], Outcome<OpenedBackup>>;
+  'backup:restore': Handler<[options: { settings: boolean }], BackupOutcome<RestoreResult>>;
+  'backup:cancel': Handler<[], void>;
+  'backup:close': Handler<[], void>;
+
   // Dialogs and PDF
   'dialog:choose-folder': Handler<
     [options?: { title?: string; defaultPath?: string }],
@@ -407,6 +423,7 @@ export interface IpcEventMap {
   'updater:status': UpdaterState;
   'calendar:meeting-starting': CalendarEvent;
   'calendar:changed': void;
+  'backup:progress': BackupProgress;
   'llm:fallback-used': LlmFallbackNotice;
   'log:entry': LogEntry;
   'app:open-session': { sessionId: string };
@@ -502,6 +519,16 @@ export interface Meetmind {
     cleanup: Invoke<'storage:cleanup'>;
     deleteAll: Invoke<'storage:delete-all'>;
     openFolder: Invoke<'storage:open-folder'>;
+  };
+  backup: {
+    info: Invoke<'backup:info'>;
+    create: Invoke<'backup:create'>;
+    reveal: Invoke<'backup:reveal'>;
+    choose: Invoke<'backup:choose'>;
+    unlock: Invoke<'backup:unlock'>;
+    restore: Invoke<'backup:restore'>;
+    cancel: Invoke<'backup:cancel'>;
+    close: Invoke<'backup:close'>;
   };
   dialog: { chooseFolder: Invoke<'dialog:choose-folder'> };
   pdf: {

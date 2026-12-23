@@ -174,6 +174,16 @@ const meetmind = {
   },
 
   // Recording storage (Settings › Storage). Deleting keeps each meeting's notes and transcript.
+  backup: {
+    info: () => ipcRenderer.invoke('backup:info'),
+    create: (options) => ipcRenderer.invoke('backup:create', options),
+    reveal: () => ipcRenderer.invoke('backup:reveal'),
+    choose: () => ipcRenderer.invoke('backup:choose'),
+    unlock: (password) => ipcRenderer.invoke('backup:unlock', password),
+    restore: (options) => ipcRenderer.invoke('backup:restore', options),
+    cancel: () => ipcRenderer.invoke('backup:cancel'),
+    close: () => ipcRenderer.invoke('backup:close'),
+  },
   storage: {
     // retentionDays previews an unsaved "Keep recordings" choice; omit it for the saved one.
     summary: (retentionDays) => ipcRenderer.invoke('storage:summary', retentionDays),
@@ -291,6 +301,7 @@ const meetmind = {
       'updater:status',
       'calendar:meeting-starting',
       'calendar:changed',
+      'backup:progress',
       'llm:fallback-used',
       'log:entry',
       'app:open-session',

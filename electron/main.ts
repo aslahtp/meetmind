@@ -7,6 +7,7 @@ import { appRoot } from './utils/paths';
 
 import {
   getConfig, setConfig, setMultipleConfig, protectSavedKeys, getKeyStorageStatus, retryLockedKeys, setMacKeyEncryption,
+  CREDENTIAL_KEYS, isCredentialLocked,
 } from './utils/config';
 import logger from './utils/logger';
 import { errorMessage } from './utils/errors';
@@ -32,6 +33,8 @@ import { isIdleForUpdate } from './services/update-policy';
 import * as calendar from './calendar';
 import type { RecordingMeeting } from './calendar/event-match';
 import * as db from './db/sessions';
+import { createBackupService } from './services/backup';
+import { registerBackupIpc } from './services/backup-ipc';
 import * as meetingDetector from './detection/meeting-detector';
 import { showOverlay, hideOverlay, destroyOverlay, recheckOverlay, setOverlayTheme, registerOverlayIpc } from './overlay/overlay-window';
 import { getPermissionStatus, requestPermission, openPermissionSettings } from './services/permissions';
@@ -708,6 +711,7 @@ async function handleStartRecording(
   calendarEvent?: CalendarEventRef | null,
 ): Promise<RecordingResult> {
   if (isRecording) return { success: false, error: 'Already recording' };
+  if (backupJobs?.isRestoring()) return { success: false, error: 'A backup is being restored. Try again once it’s done.' };
 
   currentSessionId = sessionId || newSessionId();
   const detected = getConfig().recordUsesDetectedMeeting !== false ? detectedMeeting() : null;
@@ -951,6 +955,16 @@ function busySessionIds() {
 
 // Settings › Storage: counts recordings and deletes their audio, keeping notes and transcripts.
 const recordingsStorage = createRecordingsStorage({ getRecordingsDir, db, deleteSessionWaveform, logger });
+
+// Settings › Storage: backup and restore.
+const backupService = createBackupService({
+  getRecordingsDir,
+  appVersion: app.getVersion(),
+  db,
+  config: { get: getConfig, credentialKeys: CREDENTIAL_KEYS, isCredentialLocked, apply: applyConfig },
+  logger,
+});
+let backupJobs: ReturnType<typeof registerBackupIpc> | null = null;
 
 /** Deletes recordings older than the "Keep recordings" setting. Runs at startup and on request. */
 function runRetentionCleanup(reason: string) {
@@ -1281,7 +1295,7 @@ function logRendererError(report: RendererErrorReport) {
 // blank window; a recording runs in its own window and is not affected.
 async function handleMainWindowGiveUp(reason: string) {
   logger.error('Main window could not be repaired', { reason, recording: isRecording });
-  const canRestart = !isRecording && activePipelines === 0;
+  const canRestart = !isRecording && activePipelines === 0 && !backupJobs?.isRunning();
   const { response } = await dialog.showMessageBox({
     type: 'error',
     title: 'MeetMind',
@@ -1311,6 +1325,17 @@ function showOpenDialog(options: OpenDialogOptions) {
 // Settings the renderer never writes through config:set: calendars hold credentials and change only
 // through calendar:*, the encrypted keys and the macOS switch only through secrets:*.
 const MAIN_ONLY_CONFIG = new Set<string>(['calendars', 'secrets', 'encryptKeysOnMac']);
+
+/** Saves settings and puts the ones main acts on into effect. */
+function applyConfig(updates: Record<string, unknown>) {
+  setMultipleConfig(updates);
+  if ('autoLaunch' in updates) autoLaunch.set(updates.autoLaunch);
+  if ('meetingDetection' in updates) applyMeetingDetection(updates.meetingDetection !== false);
+  if ('theme' in updates) setOverlayTheme(resolveEffectiveTheme(updates.theme));
+  if ('macCaptureStrategy' in updates) installDisplayMediaHandler();
+  if ('autoCheckUpdates' in updates || 'autoInstallUpdates' in updates) applyUpdateSettings();
+  if ('calendars' in updates || 'calendarSyncMinutes' in updates) sendToRenderer('calendar:changed');
+}
 
 function registerIpcHandlers() {
   // ── Main window (window:* IPC lives in window/main-window.ts) ─────────────
@@ -1397,14 +1422,7 @@ function registerIpcHandlers() {
 
   ipc.handle('config:set-multiple', (_e, values) => {
     const updates: typeof values = Object.fromEntries(Object.entries(values).filter(([key]) => !MAIN_ONLY_CONFIG.has(key)));
-    setMultipleConfig(updates);
-    if ('autoLaunch' in updates) {
-      autoLaunch.set(updates.autoLaunch);
-    }
-    if ('meetingDetection' in updates) applyMeetingDetection(updates.meetingDetection !== false);
-    if ('theme' in updates) setOverlayTheme(resolveEffectiveTheme(updates.theme));
-    if ('macCaptureStrategy' in updates) installDisplayMediaHandler();
-    if ('autoCheckUpdates' in updates || 'autoInstallUpdates' in updates) applyUpdateSettings();
+    applyConfig(updates);
     return true;
   });
 
@@ -1785,6 +1803,17 @@ function registerIpcHandlers() {
     } catch (err) {
       return { success: false, error: errorMessage(err) };
     }
+  });
+
+  backupJobs = registerBackupIpc({
+    service: backupService,
+    getWindow: getMainWindow,
+    blockedBy: () => {
+      if (isRecording) return 'Stop the recording first.';
+      if (activePipelines > 0) return 'Wait until your meeting’s notes are finished.';
+      return null;
+    },
+    sendProgress: (progress) => sendToRenderer('backup:progress', progress),
   });
 
   // ── Folder picker (shared) ─────────────────────────────────────────────────
@@ -2364,7 +2393,7 @@ app.whenReady().then(async () => {
       lastTrayUpdaterStatus = status;
       updateTrayMenu();
     },
-    isIdle: () => isIdleForUpdate({
+    isIdle: () => !backupJobs?.isRunning() && isIdleForUpdate({
       isRecording,
       activePipelines,
       activeMeeting: meetingDetector.activeMeeting(),
@@ -2399,6 +2428,8 @@ app.whenReady().then(async () => {
     }),
     sendToRenderer,
   });
+
+  try { backupService.removeLeftovers(); } catch (err) { logger.warn('Could not remove an unfinished restore', { error: errorMessage(err) }); }
 
   // Background: convert leftover recordings and backfill durations without blocking first paint.
   recoverOrphanedWebmFiles()
@@ -2456,6 +2487,7 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   app.isQuitting = true;
+  backupJobs?.cancel();
   stopWebSocketServer();
   calendar.stopPoller();
   meetingDetector.stop();
