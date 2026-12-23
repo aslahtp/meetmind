@@ -847,7 +847,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   duration_seconds  INTEGER,
   audio_path        TEXT,
   transcript        TEXT,   -- JSON-serialized array
-  notes             TEXT,   -- JSON-serialized object, or Markdown string in `markdown` mode
+  notes             TEXT,   -- JSON-serialized object; in `markdown` mode the text is its `_rawMarkdown`
   notion_page_url   TEXT,
   status            TEXT NOT NULL DEFAULT 'recording',
   last_error        TEXT,   -- added in 4.0.0 via ALTER TABLE: why the last processing run failed
