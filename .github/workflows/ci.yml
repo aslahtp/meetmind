@@ -338,7 +338,7 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb pulseaudio pulseaudio-utils
+          sudo apt-get install -y -qq xvfb pulseaudio pulseaudio-utils dbus gnome-keyring libsecret-1-0
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=smoke
           pactl set-default-sink smoke
@@ -350,9 +350,10 @@ jobs:
           pnpm exec tsx scripts/check-smoke.ts smoke.txt "Linux x64"
 
       # Records and writes up a meeting in the packaged app, with local fakes for the calendar,
-      # speech-to-text and notes services (e2e/): no key, and no request to a real service.
+      # speech-to-text and notes services (e2e/): no key, and no request to a real service. Also pauses,
+      # encrypts saved keys with a throwaway keyring, and moves a backup between two copies of the app.
       - name: End-to-end test
-        timeout-minutes: 5
+        timeout-minutes: 8
         env:
           MEETMIND_E2E_APP: dist/desktop/linux-unpacked/meetmind
         run: xvfb-run -a pnpm run test:e2e

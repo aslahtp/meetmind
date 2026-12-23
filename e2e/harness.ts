@@ -6,14 +6,23 @@ import fs from 'node:fs';
 import type { Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import type { Session } from '@shared';
-import { createProfile, launchApp, playTone, quitApp, screenshot, type RunningApp } from './app';
+import { createProfile, launchApp, playTone, quitApp, screenshot, type LaunchOptions, type RunningApp } from './app';
 import { fakeAssemblyAI, serveCalendar, serveNotesModel, type FeedEvent } from './fakes';
 
 const RECORD_MS = 4000;
 
+interface MeetMindOptions {
+  name: string;
+  /** Events of a calendar the app is connected to; without them it has none. */
+  events?: FeedEvent[];
+  config?: Record<string, unknown>;
+  /** Asked before each launch. */
+  launch?: () => LaunchOptions;
+}
+
 /** Call it at the top of a test file: it starts the app before the tests and cleans up after them. */
-export function useMeetMind({ name, events = [], config = {} }: { name: string; events?: FeedEvent[]; config?: Record<string, unknown> }) {
-  let calendar: Awaited<ReturnType<typeof serveCalendar>>;
+export function useMeetMind({ name, events, config = {}, launch }: MeetMindOptions) {
+  let calendar: Awaited<ReturnType<typeof serveCalendar>> | undefined;
   let model: Awaited<ReturnType<typeof serveNotesModel>>;
   let profile: string;
   let tone: ChildProcess;
@@ -36,7 +45,7 @@ export function useMeetMind({ name, events = [], config = {} }: { name: string; 
   }
 
   async function start() {
-    running = await launchApp(profile);
+    running = await launchApp(profile, launch?.());
     await fakeAssemblyAI(running.app);
   }
 
@@ -100,7 +109,7 @@ export function useMeetMind({ name, events = [], config = {} }: { name: string; 
   const shot = (label: string) => screenshot(page(), `${name}-${label}`);
 
   beforeAll(async () => {
-    calendar = await serveCalendar(events);
+    if (events) calendar = await serveCalendar(events);
     model = await serveNotesModel();
     profile = createProfile({
       sttService: 'assemblyai',
@@ -112,6 +121,7 @@ export function useMeetMind({ name, events = [], config = {} }: { name: string; 
     });
     tone = playTone(profile);
     await start();
+    if (!calendar) return;
     const added = await page().evaluate((url) => window.meetmind.calendar.add({ type: 'ics', url }), `${calendar.url}/calendar.ics`);
     expect(added).toMatchObject({ success: true });
   });
@@ -138,7 +148,7 @@ export function useMeetMind({ name, events = [], config = {} }: { name: string; 
   }
 
   return {
-    page, overlay, button, dialog, nav, prompts, lastPrompt, session, restart, waitForNotes, recordMeeting, openMeeting,
+    page, overlay, main: () => running.app, profile: () => profile, sessions, button, dialog, nav, prompts, lastPrompt, session, restart, waitForNotes, recordMeeting, openMeeting,
     regenerateNotes, toggleNotesSetting, shot,
   };
 }
