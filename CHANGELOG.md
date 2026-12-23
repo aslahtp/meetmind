@@ -1,10 +1,25 @@
 ---
 tags: [meta, changelog]
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 # Changelog
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
+
+## [4.25.0] - 2026-12-23
+
+### Added
+
+- **Pause recording**: Pause and Resume in the recording bar, the meeting overlay and the tray menu. Nothing is recorded while paused and the timer shows recorded time only. The microphone stays open so resuming is instant, so your system may still show it as in use. Not available when MeetMind falls back to recording through FFmpeg.
+- **Pause recording**: a notification after 5 minutes paused, then every 10, in case you forgot to resume. MeetMind never resumes by itself.
+- **Pause recording**: the transcript, PDF, Markdown copy and Notion page show where a meeting was paused and for how long, and the notes model is told about the gap.
+- **Settings › Storage › Backup**: save every meeting, with your settings and optionally the audio, to one file, and restore it here or on another computer. Restoring adds the meetings that are missing and never changes or deletes the ones already there.
+- **Settings › Storage › Backup**: an optional password encrypts the file, which then includes API keys and calendar logins too. Without one they are left out.
+- **Settings › System › Saved keys**: shows how your keys are protected. On macOS, a switch (off by default) encrypts them with the Keychain.
+
+### Changed
+
+- **Security**: API keys, the Notion token and calendar logins are now encrypted on this computer by Windows, and on Linux by the system keyring when there is one. Keys saved by older versions are encrypted the first time you open this one. Going back to an older version means entering them again.
 
 ## [4.24.0] - 2026-12-22
 

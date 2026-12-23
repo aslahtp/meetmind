@@ -179,7 +179,9 @@ grouped by feature:
 | `shell` | `shell:open-external` | Open a URL in the system default browser |
 | `logs` | `logs:get`, `logs:clear`, `logs:openFolder` | Backing store for the Logs viewer |
 | `config` | `config:get`, `config:set`, `config:set-multiple` | Settings read/write |
-| `recording` | `recording:start/stop`, `audio:list-devices`, `audio:probe-device`, `audio:linux-status`, `audio:import-file` | Recording control and device enumeration (FFmpeg devices: DirectShow/WASAPI on Windows, PulseAudio sources on Linux; macOS returns an error). `audio:linux-status` returns the PulseAudio/PipeWire server, default output and input, and whether FFmpeg can record from it, for Settings › System › System audio |
+| `secrets` | `secrets:status`, `secrets:retry`, `secrets:set-mac-encryption` | Settings › System › Saved keys (section 6.2): whether keys are encrypted, asking the system again to unlock them, and the macOS switch |
+| `backup` | `backup:info`, `backup:create`, `backup:reveal`, `backup:choose`, `backup:unlock`, `backup:restore`, `backup:cancel`, `backup:close` | Settings › Storage › Backup (section 6.4). Main shows the file pickers and keeps the chosen file, so the renderer never names a path |
+| `recording` | `recording:start/stop/pause/resume`, `audio:list-devices`, `audio:probe-device`, `audio:linux-status`, `audio:import-file` | Recording control and device enumeration (FFmpeg devices: DirectShow/WASAPI on Windows, PulseAudio sources on Linux; macOS returns an error). `audio:linux-status` returns the PulseAudio/PipeWire server, default output and input, and whether FFmpeg can record from it, for Settings › System › System audio |
 | `sessions` | `sessions:list`, `sessions:revision`, `session:get/delete/update-notes/rename/rename-speakers/remove-calendar-event/open-recording/waveform/audio-status/delete-recording/create-from-transcript` | Session CRUD; `rename` sets the title, the notes title and `meeting_title`. `rename-speakers` takes `{ label: name }` and rewrites the transcript and notes (section 5.4), refused while the meeting is being processed; `remove-calendar-event` forgets the matched calendar event (section 8). `audio-status` returns `{ available, deletedAt, source, bytes, format, busy }`, so the Audio tab shows the player with the file's format and size, "Recording deleted" or "No recording" (a pasted transcript has `source: 'transcript'`); `delete-recording` deletes that meeting's audio only (section 6.3), refused while it is being recorded or processed. `sessions:revision` is a counter bumped on every database write: the Dashboard and Meetings pages check it when they open and only re-read the full list (every transcript) when it changed. Every write also sends `sessions:changed` (writes within 30 ms are sent once; `db.onChange` in `sessions.ts`), and the renderer re-reads the list and the open meeting, so each status change shows at once on every screen; showing or focusing the window re-checks the revision too |
 | `storage` | `storage:summary`, `storage:cleanup`, `storage:delete-all`, `storage:open-folder` | Settings › Storage (section 6.3): the recordings' count and size, plus what a "Keep recordings" period (saved, or passed in to preview) would delete; deleting old or all recordings' audio; opening the recordings folder |
 | `dialog` | `dialog:choose-folder` | Native folder picker |
@@ -199,18 +201,18 @@ grouped by feature:
 
 Event subscriptions go through a single `on(channel, callback)`, which returns an unsubscribe
 function, with an explicit allowlist of valid channel names (`recording:started`, `recording:stopped`,
-`recording:error`, `recording:warning`, `recording:levels` (live meter levels relayed from the
+`recording:error`, `recording:warning`, `recording:clock` (paused or resumed), `recording:levels` (live meter levels relayed from the
 capture window), `processing:progress`, `processing:complete`,
 `processing:error`, `processing:cancelled`, `notes:preview`, `ws:extension-connected`, `ws:recording-requested`,
 `sessions:changed`, `updater:status`, `calendar:meeting-starting`, `calendar:changed`,
-`llm:fallback-used`, `log:entry`, `app:open-session`, `app:navigate` (macOS app menu, e.g.
+`backup:progress`, `llm:fallback-used`, `log:entry`, `app:open-session`, `app:navigate` (macOS app menu, e.g.
 Settings… ⌘,)) so the renderer cannot subscribe to an arbitrary IPC channel. `log:entry` is only
 sent while something is subscribed to it (the preload sends `logs:subscribe`/`logs:unsubscribe`).
 The preload also answers main's `window:health-ping` itself (section 3.5).
 
 The meeting overlay window uses its own, smaller preload (`electron/overlay-preload.ts`, run
 sandboxed) exposing only `window.meetmindOverlay`: `overlay:ready`, `overlay:start`,
-`overlay:stop`, `overlay:dismiss`, `overlay:keep-recording`, `overlay:open-session` (invoke),
+`overlay:stop`, `overlay:pause`, `overlay:resume`, `overlay:dismiss`, `overlay:keep-recording`, `overlay:open-session` (invoke),
 `overlay:shown`, `overlay:resize`, `overlay:move` and `overlay:closed` (send), and the
 `overlay:state` / `overlay:theme` push events. `overlay:ready`, `overlay:shown`,
 `overlay:resize`, `overlay:move` and `overlay:closed` are registered by
@@ -439,6 +441,17 @@ recording and processes what is on disk. Main appends each chunk to an
 in-progress `.webm` file on disk as it arrives, so a crash mid-recording still leaves a usable
 partial file. On stop, `convertWebmToWav()` (`electron/audio/recorder.ts`, ffmpeg-backed)
 produces the final `.wav` used by the transcription stage.
+
+**Pausing** (`setRecordingPaused()` in `main.ts`): main sends `capture:set-paused`, the page pauses
+its MediaRecorder and answers `capture:paused-set`, and only then does main show the recording as
+paused, so the app never claims a pause that isn't happening. The streams stay open for an instant
+resume, which is why the system may keep showing the microphone as in use. Time is kept as a
+`RecordingClock` (`electron/services/recording-pause.ts`), which every timer reads, so they count
+recorded time only. Each pause is saved at once in the session's `pauses` (where it began in the
+recording, and how long it lasted), and `transcript-pauses.ts` places the marks in the transcript,
+PDF, Notion page and notes prompt; `renderer/lib/pauses.ts` is the renderer's copy, kept equal by
+`tests/recordingPause.test.ts`. A reminder comes after 5 minutes, then every 10. The FFmpeg
+fallback (4.2) can't pause.
 
 Main's display-media handler (`installDisplayMediaHandler()`, on the default session, which the
 capture window and the main window share) approves the request without a picker and answers
@@ -842,7 +855,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   audio_deleted_at  TEXT,   -- added in 4.17.0 via ALTER TABLE: when Settings › Storage deleted the audio (6.3)
   source            TEXT,   -- added in 4.17.0 via ALTER TABLE: 'transcript' for a pasted transcript, else NULL
   meeting_platform  TEXT,   -- added in 4.17.0 via ALTER TABLE: 'meet' | 'zoom' | 'teams' from meeting detection (3.4)
-  calendar_event    TEXT    -- added in 4.23.0 via ALTER TABLE: JSON snapshot of the matched calendar event (8)
+  calendar_event    TEXT,   -- added in 4.23.0 via ALTER TABLE: JSON snapshot of the matched calendar event (8)
+  pauses            TEXT    -- added in 4.25.0 via ALTER TABLE: JSON list of { at, seconds } in recorded time (4.1)
 )
 ```
 
@@ -903,6 +917,32 @@ that recording (`session:delete-recording` → `deleteOne()`, which only accepts
 - The pure rules (grouping the folder's files, what a period deletes, totals) are in
   `storage-rules.ts`; the renderer's period choices (`renderer/lib/storage.ts`) must match
   `RETENTION_DAYS`, which `tests/storageRules.test.ts` checks.
+
+### 6.4 Backup and restore (`electron/services/backup*.ts`)
+
+Settings › Storage › Backup (`BackupCard.tsx`, `BackupDialogs.tsx`) writes one file and restores it
+on this or another computer. `backup-format.ts` holds the pure rules, `backup-crypto.ts` the
+password protection, `backup.ts` the reading and writing (no electron import), and `backup-ipc.ts`
+the pickers, progress and one-job-at-a-time rule.
+
+- **File**: a zip (`yazl`/`yauzl`, over 4 GB supported) with `manifest.json`, `meetings.json`,
+  optionally `settings.json`, and `audio/<meeting id>.<ext>`. With a password the whole zip is
+  encrypted (`.meetmind`): a key from scrypt (N=2^17), then AES-256-GCM in 1 MB chunks whose nonce
+  holds the chunk's number and whether it is the last, so a changed, reordered or cut-off file is
+  noticed. It is decrypted in memory, piece by piece, and never written to disk decrypted.
+- **Credentials** (`CREDENTIAL_KEYS` in `config.ts`) go in only with a password.
+- **Never included**: logs, and settings that describe the computer (`COMPUTER_SETTINGS`: audio
+  devices, folders, launch at login, the recording retention period and similar).
+- **Writing** goes to `<name>.partial`, renamed once complete, so a failed backup never looks whole.
+- **Restoring** adds meetings whose id isn't here and leaves the others alone. Audio is first
+  unpacked and checksum-checked in `recordings/.restoring`, then moved into place and the meetings
+  added in one database write (`importSessions()`, which first copies the database to
+  `meetmind-before-restore.db`). If that write fails, audio and meetings are taken out again.
+  Settings are optional; credentials only fill in empty fields.
+- A backup is **untrusted input**: every field is checked or dropped, audio names must be a plain
+  recording id, and nothing outside the recordings folder can be written.
+- Both wait for recording and processing to finish. Recording can't start during a restore, and an
+  automatic update isn't installed while either runs.
 
 ---
 
@@ -1127,8 +1167,7 @@ PDF is controlled by `pdfIncludeTranscript` (default off).
 
 All of the above except GitHub Releases and FFmpeg distribution are bring-your-own-credentials:
 MeetMind ships no API keys or secrets of its own. Every key lives in the user's local
-`electron-store` settings file, in plaintext (there is no OS keychain integration or at-rest
-encryption of these values; see section 14).
+`electron-store` settings file, encrypted by the operating system where it can be (see section 14).
 
 ---
 
@@ -1158,6 +1197,7 @@ From `package.json` (pnpm, Node 22.12+, Windows, macOS or Linux).
 | `partial-json` | ^0.1.7 | Parses the incomplete JSON an LLM has streamed so far, for the live notes preview |
 | `sql.js` | ^1.14.2 | SQLite compiled to WASM, backs the sessions database |
 | `uuid` | ^10.0.0 | Session ID generation |
+| `yazl`, `yauzl` | ^3.3.1 / ^3.4.0 | Writing and reading backup files (zip, streamed) |
 | `ws` | ^8.21.3 | WebSocket server for the desktop <-> extension bridge |
 
 ### 12.2 Dev dependencies
@@ -1230,9 +1270,14 @@ published less than 24 hours ago (Dependabot has its own separate 7-day cooldown
   The overlay window runs sandboxed with its own minimal preload, denies navigation and new
   windows, and can only start or stop a recording through main.
 - **API keys, OAuth tokens and calendar links at rest**: stored via `electron-store` in a JSON file under the
-  OS user profile, in plaintext. There is no OS keychain (Windows Credential Manager, macOS Keychain) integration
-  and no additional at-rest encryption layer. This is a known limitation, not a hidden one:
-  anyone with file-system access to the user's profile can read these values.
+  OS user profile, encrypted with Electron's `safeStorage` (`electron/utils/secrets.ts`): always on Windows (DPAPI),
+  on Linux when there is a system keyring (GNOME Keyring or KWallet), and on macOS only if the user turns it on in
+  Settings › System, because an ad-hoc signed app may be asked for the login password after every update. Otherwise
+  they are plain text, and Settings says so. Encrypted values live under the `secrets` key; `getConfig()` and
+  `setConfig()` hide the difference. Keys from older versions are encrypted at the first start, each checked by
+  decrypting it before its plain copy goes. A value the system won't decrypt is kept and shown as locked, never
+  overwritten. This protects a copied settings file, not against software running as the same user. The meetings
+  database and recordings are not encrypted.
 - **Custom protocols**: `meetmind://` is only registered as the default handler when the app is
   packaged, to avoid a dev build silently hijacking the protocol from the installed app.
   `meetmind-audio://` is scoped to session IDs resolved server-side against the sessions
@@ -1402,7 +1447,7 @@ All workflows share `.github/actions/setup` (pnpm from the `packageManager` fiel
 - **`.github/dependabot.yml`**: grouped weekly minor/patch dependency update PRs and monthly
   GitHub Actions updates (the workflows and the composite `.github/actions/setup`), each with a
   7-day cooldown.
-- Every job sets `timeout-minutes` (smoke-test steps 3 minutes, the end-to-end step 5), so a hung build or app fails
+- Every job sets `timeout-minutes` (smoke-test steps 3 minutes, the end-to-end step 8), so a hung build or app fails
   fast instead of running for GitHub's 6-hour default.
 - **`.github/CODEOWNERS`**: requires maintainer review specifically for workflow files,
   dependency manifests, build config, and the auto-updater code.
@@ -1444,6 +1489,11 @@ Current coverage is pure logic only:
 
 | `tests/speakers.test.ts` | Renaming speakers in the transcript and notes: whole labels only, swaps, shared names, undo, Markdown notes (`electron/services/speakers.ts`) |
 | `tests/speakerRows.test.ts` | The rename dialog's rows, suggestions and changed names (`renderer/lib/speakers.ts`) |
+| `tests/recordingPause.test.ts` | Recorded time, the pause list, reminders and where marks go, the same in main and renderer (`recording-pause.ts`, `transcript-pauses.ts`) |
+| `tests/secrets.test.ts` | Encrypting credentials: migrating plain ones, locked values never overwritten (`electron/utils/secrets.ts`) |
+| `tests/backup.test.ts` | Backup and restore: contents, passwords, damaged and unsafe files, cancelling, rolling back (`electron/services/backup*.ts`) |
+| `tests/sessionsImport.test.ts` | Adding restored meetings to a real database file in one write (`importSessions()`) |
+| `tests/backupText.test.ts` | The backup dialogs' wording and password check (`renderer/lib/backup.ts`) |
 | `tests/calendarMatch.test.ts` | Matching a recording to a calendar event: link forms, time, overlaps, conflicting links (`electron/calendar/event-match.ts`) |
 | `tests/calendarContext.test.ts` | Names from a guest list, cleaning a description, the snapshot and the prompt, with no address, link or number in it (`electron/calendar/event-context.ts`) |
 
@@ -1453,8 +1503,10 @@ records a tone from PulseAudio, checks the matched calendar event and exactly wh
 was sent, renames speakers through the dialog, restarts the app, regenerates the notes and switches
 the two settings. The calendar feed and the notes model are local servers, AssemblyAI is answered by
 a patched `fetch` in the main process, and any other host is refused, so it needs no key and calls no
-real service. The two files run side by side, each with its own app. It needs a display
-(`xvfb-run`), PulseAudio, and `compile:electron` + `vite build` first. Failure screenshots go to
+real service. `pause.e2e.ts` pauses a recording from the app and the overlay, `keys.e2e.ts` checks that no
+key is left readable in the settings file with a private GNOME Keyring (`e2e/keyring.ts`) and that keys still
+work without one, and `backup.e2e.ts` moves a backup between two copies of the app. The files run side by side,
+each with its own app. It needs a display (`xvfb-run`), PulseAudio, `dbus`, `gnome-keyring`, `libsecret-1-0`, and `compile:electron` + `vite build` first. Failure screenshots go to
 `e2e/results/`.
 
 The packaged app is additionally checked by its `--smoke` self-test in CI (section 15). There is
