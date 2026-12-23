@@ -39,6 +39,7 @@ import {
 } from './lib/app-context';
 import { errorMessage } from './lib/errors';
 import { getSetupState } from './lib/providers';
+import { requestSettingsTab } from './lib/settingsTab';
 import { markScrollRestore, cancelScrollRestore } from './lib/scrollMemory';
 import LogsViewer from './components/LogsViewer';
 import RecordingBar from './components/RecordingBar';
@@ -536,6 +537,19 @@ export default function App() {
     if (!window.meetmind) return undefined;
     return window.meetmind.on('app:open-session', (payload) => { openSessionById(payload?.sessionId); });
   }, [openSessionById]);
+
+  // Keys the system won't unlock look like missing ones, so say what happened.
+  useEffect(() => {
+    window.meetmind?.secrets?.status().then(({ state }) => {
+      if (state !== 'locked') return;
+      addToast('Your saved keys are locked, so MeetMind can’t use them.', 'warning', {
+        label: 'Open Settings',
+        onClick: () => { requestSettingsTab('system'); requestNavigate('settings'); },
+      });
+    }).catch(() => {});
+    // Once per window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // macOS app menu (e.g. Settings… ⌘,).
   useEffect(() => {

@@ -117,7 +117,7 @@ interface SettingsProps {
 }
 
 export default function Settings({ onSave }: SettingsProps) {
-  const { confirm, addToast, setNavGuard, keysNotSet, providers } = useApp();
+  const { confirm, addToast, setNavGuard, keysNotSet, providers, setConfigState } = useApp();
   const [tab, setTab] = useState<SettingsTab>(() => {
     const requested = takeRequestedSettingsTab();
     if (isSettingsTab(requested)) return requested;
@@ -201,6 +201,16 @@ export default function Settings({ onSave }: SettingsProps) {
     setSaved(false);
     setForm((prev) => ({ ...prev, [key]: val }));
   }, []);
+
+  // Unlocked keys appear in their fields; anything the user has changed meanwhile stays.
+  const handleKeysUnlocked = useCallback(async () => {
+    const cfg = await window.meetmind.config.get();
+    setConfigState(cfg);
+    if (!providers || !initialForm) return;
+    const loaded = { ...formFromConfig(cfg, providers), autoLaunch: initialForm.autoLaunch };
+    setForm((prev) => ({ ...loaded, ...changedFields(prev, initialForm) }));
+    setInitialForm(loaded);
+  }, [providers, initialForm, setConfigState]);
 
   const handleTabChange = (next: SettingsTab) => {
     setTab(next);
@@ -293,7 +303,7 @@ export default function Settings({ onSave }: SettingsProps) {
                 savedRetentionDays={initialForm?.recordingRetentionDays}
               />
             )}
-            {t.value === 'system' && <SystemSection active={tab === 'system'} />}
+            {t.value === 'system' && <SystemSection active={tab === 'system'} onKeysUnlocked={handleKeysUnlocked} />}
           </div>
         ))}
 
