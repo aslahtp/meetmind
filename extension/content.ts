@@ -139,7 +139,7 @@ function parseBackgroundMessage(message: unknown): BackgroundToContentMessage | 
     case 'APP_OFFLINE':
       return { type: msg.type };
     case 'APP_STATUS':
-      return { type: 'APP_STATUS', recording: !!msg.recording };
+      return { type: 'APP_STATUS', recording: !!msg.recording, paused: !!msg.paused };
     case 'UPDATE_OVERLAY':
       return readOverlayUpdate(msg);
     default:
@@ -152,7 +152,7 @@ function readOverlayUpdate(msg: Record<string, unknown>): UpdateOverlayMessage |
 
   switch (msg.state) {
     case 'RECORDING':
-      return { type: 'UPDATE_OVERLAY', state: 'RECORDING', sessionId: text(msg.sessionId) };
+      return { type: 'UPDATE_OVERLAY', state: 'RECORDING', paused: !!msg.paused, sessionId: text(msg.sessionId) };
     case 'PROCESSING':
       return {
         type: 'UPDATE_OVERLAY',
@@ -204,7 +204,7 @@ chrome.runtime.onMessage.addListener((raw: unknown) => {
       break;
 
     case 'APP_STATUS':
-      sendToOverlay({ type: 'APP_STATUS', recording: message.recording });
+      sendToOverlay({ type: 'APP_STATUS', recording: message.recording, paused: message.paused });
       break;
   }
 });

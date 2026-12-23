@@ -1,4 +1,4 @@
-import type { Config, LLMProvider, MeetingCalendarEvent, Notes, TranscriptSegment } from '../shared';
+import type { Config, LLMProvider, MeetingCalendarEvent, Notes, RecordingPause, TranscriptSegment } from '../shared';
 import * as logger from '../providers/shared/log';
 import { llmRegistry } from '../providers';
 import { errorMessage } from '../utils/errors';
@@ -105,6 +105,7 @@ function createPreviewStream({
  * the fallback provider/model if the primary fails. `meetingTitle` (already
  * checked by sourceMeetingTitle) is a prompt hint and wins over the LLM's title.
  * `calendarEvent` is given to the LLM as background unless `config.useCalendarContext` is off.
+ * `pauses` (where the recording was paused) are marked in the transcript the LLM gets.
  * `onPreview({ attempt, provider, model, notes, progress })`, if given, receives
  * the notes streamed so far and an estimate of how much is written; `notes: null`
  * starts each attempt with a clean preview.
@@ -118,19 +119,21 @@ async function generateNotes(
   {
     meetingTitle = '',
     calendarEvent = null,
+    pauses = [],
     onPreview,
   }: {
     meetingTitle?: string;
     calendarEvent?: MeetingCalendarEvent | null;
+    pauses?: RecordingPause[];
     onPreview?: (preview: NotesPreviewUpdate) => void;
   } = {}
 ) {
   const targets = resolveTargets(config);
   const systemPrompt = resolveSystemPrompt(config);
   const markdown = isMarkdownPrompt(systemPrompt);
-  const transcriptText = transcriptToText(transcript);
+  const transcriptText = transcriptToText(transcript, pauses);
   const context = notesContext(meetingTitle, calendarEvent, config.useCalendarContext !== false);
-  const userPrompt = buildUserPrompt(transcriptText, markdown, context.titleHint, context.calendar);
+  const userPrompt = buildUserPrompt(transcriptText, markdown, context.titleHint, context.calendar, pauses.length > 0);
 
   let primaryError: Error | null = null;
   for (let i = 0; i < targets.length; i++) {

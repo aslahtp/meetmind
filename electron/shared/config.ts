@@ -185,6 +185,18 @@ export type ConfigKey = keyof Config;
 /** Input of `config:set-multiple` (`calendars` is ignored there). */
 export type ConfigUpdate = Partial<Config>;
 
+/** `secrets:status`: how API keys, the Notion token and calendar logins are saved (electron/utils/secrets.ts). */
+export interface KeyStorageStatus {
+  /** `locked`: saved encrypted, but the system won't decrypt them right now. */
+  state: 'encrypted' | 'plain' | 'locked';
+  /** Why they are plain text. */
+  reason?: 'no-keyring' | 'mac-off' | 'unavailable';
+  /** How many settings can't be decrypted. */
+  locked: number;
+  /** The macOS switch; null on other systems, which have none. */
+  macSwitch: boolean | null;
+}
+
 /** `config:autoLaunchStatus` */
 export interface AutoLaunchStatus {
   openAtLogin: boolean;

@@ -5,6 +5,7 @@ import type initSqlJs from 'sql.js';
 import type { NewSession, Notes, Session, SessionUpdate } from '../shared';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
+import { sanitizePauses } from '../services/transcript-pauses';
 import { sanitizeCalendarEvent } from '../calendar/event-context';
 import { sanitizeNotes, sanitizeTranscript } from '../services/notes-sanitize';
 
@@ -34,14 +35,17 @@ function onChange(listener: (revision: number) => void) {
   return () => changeListeners.delete(listener);
 }
 
-function persist() {
-  if (!db) return;
+/** Returns the error when the file could not be written; the change is then only in memory. */
+function persist(): Error | null {
+  if (!db) return null;
+  let failure: Error | null = null;
   revision += 1;
   try {
     const data = db.export();
     const buf = Buffer.from(data);
     fs.writeFileSync(getDbPath(), buf);
   } catch (err) {
+    failure = err instanceof Error ? err : new Error(errorMessage(err));
     logger.error('Failed to persist database', { error: errorMessage(err) });
   }
   for (const listener of changeListeners) {
@@ -51,6 +55,7 @@ function persist() {
       logger.warn('Database change listener failed', { error: errorMessage(err) });
     }
   }
+  return failure;
 }
 
 async function initialize() {
@@ -92,6 +97,8 @@ async function initialize() {
   if (!cols.includes('meeting_platform')) database.run('ALTER TABLE sessions ADD COLUMN meeting_platform TEXT');
   // Added in 4.23.0: the calendar event the meeting was recorded in (MeetingCalendarEvent as JSON).
   if (!cols.includes('calendar_event')) database.run('ALTER TABLE sessions ADD COLUMN calendar_event TEXT');
+  // Added in 4.25.0: where the recording was paused (RecordingPause[] as JSON).
+  if (!cols.includes('pauses')) database.run('ALTER TABLE sessions ADD COLUMN pauses TEXT');
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_started_at ON sessions(started_at DESC)`);
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status)`);
   persist();
@@ -130,7 +137,7 @@ function createSession(session: NewSession) {
 
 function updateSession(id: string, updates: SessionUpdate) {
   const d = ensureDb();
-  const allowed = ['title', 'meeting_title', 'meeting_url', 'started_at', 'ended_at', 'duration_seconds', 'audio_path', 'transcript', 'notes', 'notion_page_url', 'status', 'last_error', 'audio_deleted_at', 'calendar_event'];
+  const allowed = ['title', 'meeting_title', 'meeting_url', 'started_at', 'ended_at', 'duration_seconds', 'audio_path', 'transcript', 'notes', 'notion_page_url', 'status', 'last_error', 'audio_deleted_at', 'calendar_event', 'pauses'];
   const keys = Object.keys(updates).filter((k) => allowed.includes(k));
   if (keys.length === 0) return;
 
@@ -139,6 +146,44 @@ function updateSession(id: string, updates: SessionUpdate) {
   values.push(id);
   d.run(`UPDATE sessions SET ${setClause} WHERE id = ?`, values);
   persist();
+}
+
+/**
+ * Adds restored meetings in one step; any already here are left as they are. The database file is
+ * copied to meetmind-before-restore.db first. Throws, with nothing added, when it can't be saved.
+ */
+function importSessions(sessions: Session[]) {
+  const d = ensureDb();
+  const dbPath = getDbPath();
+  const safetyCopy = path.join(path.dirname(dbPath), 'meetmind-before-restore.db');
+  fs.copyFileSync(dbPath, safetyCopy);
+
+  const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
+  const before = new Set(listSessions().map((s) => s.id));
+  const added = sessions.filter((s) => !before.has(s.id));
+  d.run('BEGIN');
+  try {
+    for (const s of added) {
+      const row: Record<string, SqlValue> = {
+        id: s.id, title: s.title, meeting_title: s.meeting_title, meeting_url: s.meeting_url, meeting_platform: s.meeting_platform,
+        started_at: s.started_at, ended_at: s.ended_at, duration_seconds: s.duration_seconds, audio_path: s.audio_path,
+        transcript: json(s.transcript), notes: json(s.notes), notion_page_url: s.notion_page_url, status: s.status,
+        last_error: s.last_error, audio_deleted_at: s.audio_deleted_at, source: s.source,
+        calendar_event: json(s.calendar_event), pauses: s.pauses.length ? json(s.pauses) : null,
+      };
+      const columns = Object.keys(row);
+      d.run(`INSERT INTO sessions (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, Object.values(row));
+    }
+    d.run('COMMIT');
+  } catch (err) {
+    d.run('ROLLBACK');
+    throw err;
+  }
+  const failure = persist();
+  if (!failure) return;
+  for (const s of added) d.run('DELETE FROM sessions WHERE id = ?', [s.id]);
+  if (persist()) fs.copyFileSync(safetyCopy, dbPath);
+  throw failure;
 }
 
 function getSession(id: string): Session | null {
@@ -208,13 +253,14 @@ function deserializeSession(row: initSqlJs.ParamsObject): Session;
 function deserializeSession(row: null | undefined): null;
 function deserializeSession(row: initSqlJs.ParamsObject | null | undefined): Session | null {
   if (!row) return null;
-  // The columns are Session's fields (transcript, notes and calendar_event stored as JSON text).
+  // The columns are Session's fields (transcript, notes, calendar_event and pauses stored as JSON text).
   return {
     ...row,
     // Type-checked on the way out: a wrongly typed field in an old row must not break the UI.
     transcript: sanitizeStoredTranscript(safeJsonParse<unknown>(row.transcript, [])),
     notes:      sanitizeNotes(safeJsonParse<Notes | null>(row.notes, null)),
     calendar_event: sanitizeCalendarEvent(safeJsonParse<unknown>(row.calendar_event, null)),
+    pauses:     sanitizePauses(safeJsonParse<unknown>(row.pauses, null)),
   } as unknown as Session;
 }
 
@@ -243,6 +289,7 @@ function computeDuration(session: Pick<Session, 'started_at' | 'ended_at'>) {
 export {
   initialize,
   createSession,
+  importSessions,
   updateSession,
   getSession,
   listSessions,

@@ -7,6 +7,7 @@ import { buildNotesMarkdown, notesTitle } from './copyMarkdown';
 import { stripDuplicateTitle } from './markdown';
 import { metaText } from './meta';
 import { formatClock, formatDurationSeconds, speakerName } from '../../lib/format';
+import { pauseLabel, placePauses } from '../../lib/pauses';
 import { meetingHostname, sessionPlatform } from '../../lib/platform';
 import type { Notes, Session, TranscriptSegment } from '@shared';
 
@@ -74,6 +75,7 @@ img { max-width: 100%; }
 .seg { display: grid; grid-template-columns: 44pt 1fr; margin: 0 0 5pt; break-inside: avoid; page-break-inside: avoid; }
 .ts { color: #707070; font-variant-numeric: tabular-nums; }
 .speaker { font-weight: 600; margin-right: 4pt; }
+.pause { margin: 0 0 5pt 44pt; color: #707070; font-size: 9pt; }
 `;
 
 function notesBodyMarkdown(notes: Notes | null, session: Session, title: string) {
@@ -96,6 +98,7 @@ function PdfDocument({ session, notes, transcript, includeTranscript, title }: P
   const host = meetingHostname(session.meeting_url) || sessionPlatform(session)?.name;
   const tags = [sentiment, host].filter((t): t is string => !!t);
   const segments = includeTranscript ? (transcript || []).filter((s) => s?.text) : [];
+  const marks = placePauses(segments, session.pauses);
 
   return (
     <html lang="en">
@@ -118,15 +121,18 @@ function PdfDocument({ session, notes, transcript, includeTranscript, title }: P
         {segments.length > 0 && (
           <section className="transcript">
             <h2>Transcript</h2>
-            {segments.map((seg, i) => (
+            {marks.summary && <p className="pause">{marks.summary}</p>}
+            {marks.items.map((item, i) => (item.type === 'pause' ? (
+              <p key={i} className="pause">{pauseLabel(item.pause)}</p>
+            ) : (
               <p key={i} className="seg">
-                <span className="ts">{typeof seg.startTime === 'number' ? formatClock(seg.startTime) : ''}</span>
+                <span className="ts">{typeof item.segment.startTime === 'number' ? formatClock(item.segment.startTime) : ''}</span>
                 <span>
-                  <span className="speaker">{speakerName(seg.speaker)}</span>
-                  {seg.text}
+                  <span className="speaker">{speakerName(item.segment.speaker)}</span>
+                  {item.segment.text}
                 </span>
               </p>
-            ))}
+            )))}
           </section>
         )}
       </body>

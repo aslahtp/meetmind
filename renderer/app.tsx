@@ -13,6 +13,7 @@ import type {
   EffectiveTheme,
   NotesPreview,
   ProviderDescriptors,
+  RecordingState,
   RendererConfig,
   Session,
   ThemeSetting,
@@ -39,6 +40,7 @@ import {
 } from './lib/app-context';
 import { errorMessage } from './lib/errors';
 import { getSetupState } from './lib/providers';
+import { requestSettingsTab } from './lib/settingsTab';
 import { markScrollRestore, cancelScrollRestore } from './lib/scrollMemory';
 import LogsViewer from './components/LogsViewer';
 import RecordingBar from './components/RecordingBar';
@@ -176,7 +178,7 @@ export default function App() {
   const [theme, setThemeState] = useState<ThemeSetting>('light');
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSessionId, setRecordingSessionId] = useState<string | null>(null);
-  const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null);
+  const [recording, setRecording] = useState<RecordingState | null>(null);
   const [processing, setProcessing] = useState<ProcessingState | null>(null);
   const [notesPreview, setNotesPreview] = useState<NotesPreview | null>(null);  // the notes written so far, while the model streams
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
@@ -308,7 +310,7 @@ export default function App() {
         if (state?.recording) {
           setIsRecording(true);
           setRecordingSessionId(state.recording.sessionId || null);
-          setRecordingStartedAt(state.recording.startedAt || Date.now());
+          setRecording(state.recording);
         }
         if (state?.processing?.sessionId) {
           processingSessionRef.current = state.processing.sessionId;
@@ -413,10 +415,16 @@ export default function App() {
   useEffect(() => {
     if (!window.meetmind) return;
 
-    const unsubRecordingStarted = window.meetmind.on('recording:started', ({ sessionId }) => {
+    const unsubRecordingStarted = window.meetmind.on('recording:started', (state) => {
       setIsRecording(true);
-      setRecordingSessionId(sessionId);
-      setRecordingStartedAt((prev) => prev || Date.now());
+      setRecordingSessionId(state.sessionId);
+      setRecording(state);
+    });
+
+    // Paused or resumed, from the app, the meeting overlay or the tray.
+    const unsubRecordingClock = window.meetmind.on('recording:clock', (state) => {
+      setRecording(state);
+      if (state.clock.pausedAt !== null) audioMeter.reset();
     });
 
     // Stops can come from the button, the tray, the meeting overlay or the extension — the pipeline
@@ -424,7 +432,7 @@ export default function App() {
     const unsubRecordingStopped = window.meetmind.on('recording:stopped', (payload) => {
       const sessionId = payload?.sessionId;
       setIsRecording(false);
-      setRecordingStartedAt(null);
+      setRecording(null);
       audioMeter.reset();
       if (sessionId) trackProcessing(sessionId);
     });
@@ -502,6 +510,7 @@ export default function App() {
 
     return () => {
       unsubRecordingStarted?.();
+      unsubRecordingClock?.();
       unsubRecordingStopped?.();
       unsubRecordingWarning?.();
       unsubProgress?.();
@@ -536,6 +545,19 @@ export default function App() {
     if (!window.meetmind) return undefined;
     return window.meetmind.on('app:open-session', (payload) => { openSessionById(payload?.sessionId); });
   }, [openSessionById]);
+
+  // Keys the system won't unlock look like missing ones, so say what happened.
+  useEffect(() => {
+    window.meetmind?.secrets?.status().then(({ state }) => {
+      if (state !== 'locked') return;
+      addToast('Your saved keys are locked, so MeetMind can’t use them.', 'warning', {
+        label: 'Open Settings',
+        onClick: () => { requestSettingsTab('system'); requestNavigate('settings'); },
+      });
+    }).catch(() => {});
+    // Once per window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // macOS app menu (e.g. Settings… ⌘,).
   useEffect(() => {
@@ -589,7 +611,6 @@ export default function App() {
     if (result?.success) {
       setIsRecording(true);
       setRecordingSessionId(result.sessionId);
-      setRecordingStartedAt(Date.now());
     } else if (result?.error) {
       addToast(result.error, 'error');
     }
@@ -600,12 +621,17 @@ export default function App() {
     const result = await window.meetmind.recording.stop();
     if (result?.success) {
       setIsRecording(false);
-      setRecordingStartedAt(null);
+      setRecording(null);
       audioMeter.reset();
     } else if (result?.error) {
       addToast(result.error, 'error');
     }
     return result;
+  };
+
+  const setRecordingPaused = async (paused: boolean) => {
+    const result = await (paused ? window.meetmind.recording.pause() : window.meetmind.recording.resume());
+    if (!result.success) addToast(result.error, 'error');
   };
 
   const ctx: AppContextValue = {
@@ -616,8 +642,8 @@ export default function App() {
     config, setConfigState, updateConfig, updateMultipleConfig,
     providers, setup,
     theme, setTheme,
-    isRecording, recordingSessionId, recordingStartedAt,
-    startRecording, stopRecording,
+    isRecording, recordingSessionId, recording,
+    startRecording, stopRecording, setRecordingPaused,
     processing, trackProcessing, notesPreview,
     updaterState,
     openSession, openSessionById,
@@ -633,7 +659,7 @@ export default function App() {
         <TopBar />
 
         {isRecording && (
-          <RecordingBar startedAt={recordingStartedAt} onStop={stopRecording} />
+          <RecordingBar recording={recording} onStop={stopRecording} onSetPaused={setRecordingPaused} />
         )}
 
         <main className="flex-1 min-h-0 overflow-hidden">

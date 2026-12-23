@@ -10,7 +10,8 @@
 // permissions API answers; the meeting-detection backend loads and returns lists, including the
 // WASAPI audio sessions (Windows) or PulseAudio recording streams (Linux) it reads the mic users
 // from; the meeting overlay window loads, shows a prompt and its renderer acknowledges it; the
-// main window loads the app and its renderer reports it mounted; the capture window loads.
+// main window loads the app and its renderer reports it mounted; the capture window loads; a saved key
+// reads back, and on Windows is encrypted in the settings file.
 
 import { app } from 'electron';
 import fs from 'fs';
@@ -213,6 +214,28 @@ app.whenReady().then(async () => {
     const startedAt = Date.now();
     await capture.probeCaptureWindow();
     return { ms: Date.now() - startedAt };
+  });
+
+  // Last, so Windows has had time to save its encryption key (see utils/config.ts). There a key must
+  // end up encrypted; Linux needs a keyring, which CI runners don't unlock, and macOS starts with
+  // the switch off, so those only report how keys are saved.
+  await check('key-encryption', async () => {
+    const config: typeof import('./utils/config') = require('./utils/config');
+    if (process.platform === 'darwin') return config.getKeyStorageStatus();
+    const secret = 'smoke-test-key';
+    config.setConfig('openaiApiKey', secret);
+    const startedAt = Date.now();
+    config.protectSavedKeys();
+    while (process.platform === 'win32' && config.getKeyStorageStatus().state !== 'encrypted' && Date.now() - startedAt < 20_000) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      config.protectSavedKeys();
+    }
+    const status = config.getKeyStorageStatus();
+    if (config.getConfig().openaiApiKey !== secret) throw new Error('a saved key reads back differently');
+    const inFile = fs.readFileSync(path.join(profile, 'meetmind-config.json'), 'utf8').includes(secret);
+    if (process.platform === 'win32' && status.state !== 'encrypted') throw new Error(`keys are not encrypted: ${status.reason}`);
+    if (inFile !== (status.state !== 'encrypted')) throw new Error(`the settings file does not match "${status.state}"`);
+    return { ...status, ms: Date.now() - startedAt };
   });
 
   const ok = checks.every((c) => c.ok);

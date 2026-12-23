@@ -150,6 +150,26 @@ export interface Session {
   source: string | null;
   /** The calendar event this meeting was recorded in, if one matched. */
   calendar_event: MeetingCalendarEvent | null;
+  /** Where the recording was paused, in order; empty when it never was. */
+  pauses: RecordingPause[];
+}
+
+/** One pause of a recording. The paused part was never recorded. */
+export interface RecordingPause {
+  /** Position in the recording, in seconds. */
+  at: number;
+  /** How long it lasted; null while it lasts, or when the app closed before it ended. */
+  seconds: number | null;
+}
+
+/** Times a recording: recorded time is `(pausedAt ?? now) - startedAt - pausedMs`. */
+export interface RecordingClock {
+  /** `Date.now()` when recording started. */
+  startedAt: number;
+  /** `Date.now()` when it was paused; null while it records. */
+  pausedAt: number | null;
+  /** Time spent in earlier pauses. */
+  pausedMs: number;
 }
 
 /** Fields `createSession()` accepts. */
@@ -190,6 +210,7 @@ export type SessionUpdate = Partial<
   transcript?: string;
   notes?: string;
   calendar_event?: string | null;
+  pauses?: string | null;
 };
 
 /** `session:audio-status`: whether the Audio tab has a recording to play, and if not, why. */

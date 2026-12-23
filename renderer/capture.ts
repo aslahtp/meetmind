@@ -116,6 +116,22 @@ async function start({ requireSystemAudio = bridge.platform === 'win32' }: Captu
   }
 }
 
+// While paused the recorder drops the audio; the streams stay open so resuming is instant.
+function setPaused(paused: boolean) {
+  const recorder = mediaRecorder;
+  try {
+    if (paused && recorder?.state === 'recording') {
+      recorder.requestData();   // on disk now, not when it resumes
+      recorder.pause();
+    } else if (!paused && recorder?.state === 'paused') {
+      recorder.resume();
+    }
+  } catch (err) {
+    console.error('Could not pause or resume:', err);
+  }
+  bridge.pausedSet(recorder?.state === 'paused');
+}
+
 async function stop() {
   try {
     const recorder = mediaRecorder;
@@ -137,4 +153,5 @@ async function stop() {
 
 bridge.onStart(start);
 bridge.onStop(stop);
+bridge.onSetPaused(setPaused);
 bridge.ready();

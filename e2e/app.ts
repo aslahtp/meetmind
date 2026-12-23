@@ -29,8 +29,13 @@ export function createProfile(config: Record<string, unknown>) {
   return dir;
 }
 
+export interface LaunchOptions {
+  args?: string[];
+  env?: Record<string, string>;
+}
+
 /** The packaged app in MEETMIND_E2E_APP, else the one built into dist/ (compile:electron and vite build). */
-export async function launchApp(profile: string): Promise<RunningApp> {
+export async function launchApp(profile: string, { args = [], env: extraEnv = {} }: LaunchOptions = {}): Promise<RunningApp> {
   const packaged = process.env.MEETMIND_E2E_APP;
   if (!packaged && !fs.existsSync(path.join(ROOT, 'dist/renderer/index.html'))) {
     throw new Error('Build the app first: pnpm run compile:electron && pnpm run build:renderer');
@@ -40,6 +45,7 @@ export async function launchApp(profile: string): Promise<RunningApp> {
   delete env.NODE_ENV; // "test" or "development" would change which renderer is loaded
   // The login item (~/.config/autostart) of an installed MeetMind must stay as it is.
   env.XDG_CONFIG_HOME = path.join(profile, 'xdg-config');
+  Object.assign(env, extraEnv);
 
   const app = await electron.launch({
     executablePath: packaged ? path.resolve(packaged) : createRequire(import.meta.url)('electron') as string,
@@ -48,6 +54,7 @@ export async function launchApp(profile: string): Promise<RunningApp> {
       `--user-data-dir=${profile}`,
       // Chromium's sandbox refuses to run as root, which containers do.
       ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+      ...args,
     ],
     cwd: ROOT,
     env,

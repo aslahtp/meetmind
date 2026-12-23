@@ -1,7 +1,7 @@
 // Meeting detection and the meeting overlay. Sources: electron/detection/meeting-rules.ts (`toMeeting`),
 // and `overlayState` / `setOverlay()` in electron/main.ts.
 
-import type { MeetingPlatform } from './session';
+import type { MeetingPlatform, RecordingClock } from './session';
 
 /** A window's position and size, in screen pixels. */
 export interface Bounds {
@@ -34,8 +34,9 @@ export interface OverlayState {
   mode: OverlayMode;
   meeting?: DetectedMeeting | null;
   sessionId?: string;
-  /** `Date.now()` when recording started. */
-  startedAt?: number;
+  /** Times the recording; `clock.pausedAt` is set while it is paused. */
+  clock?: RecordingClock;
+  canPause?: boolean;
   /** Processing stage while `mode` is 'processing'. */
   stage?: string;
   percent?: number;

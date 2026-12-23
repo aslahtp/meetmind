@@ -5,6 +5,7 @@ import { formatBytes, plural } from '../../lib/format';
 import { RETENTION_OPTIONS, retentionPeriod, describeRecordings, deletionToast } from '../../lib/storage';
 import { SegmentedControl, Skeleton } from '../ui/index';
 import { SettingsGroup } from './SettingsParts';
+import BackupCard from './BackupCard';
 import { errorMessage } from '../../lib/errors';
 import type { FormChange, SettingsForm } from './types';
 import type { StorageSummary } from '@shared';
@@ -20,9 +21,11 @@ interface StorageSectionProps {
   active: boolean;
   /** The period saved in config, or undefined while it loads. */
   savedRetentionDays?: number;
+  /** Called when restoring a backup changed settings. */
+  onSettingsRestored: () => void;
 }
 
-export default function StorageSection({ form, onChange, active, savedRetentionDays }: StorageSectionProps) {
+export default function StorageSection({ form, onChange, active, savedRetentionDays, onSettingsRestored }: StorageSectionProps) {
   const { confirm, addToast } = useApp();
   const [summary, setSummary] = useState<StorageSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -196,6 +199,7 @@ export default function StorageSection({ form, onChange, active, savedRetentionD
           </div>
         </div>
       </SettingsGroup>
+      <BackupCard active={active} onSettingsRestored={onSettingsRestored} />
     </div>
   );
 }

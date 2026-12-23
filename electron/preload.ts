@@ -130,12 +130,21 @@ const meetmind = {
     autoLaunchStatus: () => ipcRenderer.invoke('config:autoLaunchStatus'),
   },
 
+  // How API keys are saved: encrypted, plain text or locked.
+  secrets: {
+    status: () => ipcRenderer.invoke('secrets:status'),
+    retry: () => ipcRenderer.invoke('secrets:retry'),
+    setMacEncryption: (enabled) => ipcRenderer.invoke('secrets:set-mac-encryption', enabled),
+  },
+
   // Recording
   recording: {
     // meetingUrl/meetingTitle/calendarEvent come from a calendar event when recording one from the Dashboard.
     start: (sessionId, meetingUrl, meetingTitle, calendarEvent) =>
       ipcRenderer.invoke('recording:start', sessionId, meetingUrl, meetingTitle, calendarEvent),
     stop: () => ipcRenderer.invoke('recording:stop'),
+    pause: () => ipcRenderer.invoke('recording:pause'),
+    resume: () => ipcRenderer.invoke('recording:resume'),
     listDevices: () => ipcRenderer.invoke('audio:list-devices'),
     probeDevice: (device) => ipcRenderer.invoke('audio:probe-device', device),
     // Linux: the audio server (PulseAudio / PipeWire) and whether FFmpeg can record from it.
@@ -165,6 +174,16 @@ const meetmind = {
   },
 
   // Recording storage (Settings › Storage). Deleting keeps each meeting's notes and transcript.
+  backup: {
+    info: () => ipcRenderer.invoke('backup:info'),
+    create: (options) => ipcRenderer.invoke('backup:create', options),
+    reveal: () => ipcRenderer.invoke('backup:reveal'),
+    choose: () => ipcRenderer.invoke('backup:choose'),
+    unlock: (password) => ipcRenderer.invoke('backup:unlock', password),
+    restore: (options) => ipcRenderer.invoke('backup:restore', options),
+    cancel: () => ipcRenderer.invoke('backup:cancel'),
+    close: () => ipcRenderer.invoke('backup:close'),
+  },
   storage: {
     // retentionDays previews an unsaved "Keep recordings" choice; omit it for the saved one.
     summary: (retentionDays) => ipcRenderer.invoke('storage:summary', retentionDays),
@@ -269,6 +288,7 @@ const meetmind = {
       'recording:stopped',
       'recording:error',
       'recording:warning',
+      'recording:clock',
       'recording:levels',
       'processing:progress',
       'processing:complete',
@@ -281,6 +301,7 @@ const meetmind = {
       'updater:status',
       'calendar:meeting-starting',
       'calendar:changed',
+      'backup:progress',
       'llm:fallback-used',
       'log:entry',
       'app:open-session',

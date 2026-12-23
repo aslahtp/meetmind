@@ -1,7 +1,8 @@
 // Pure note-shaping helpers shared by every LLM provider (no Electron/SDK imports).
 import { parse as parsePartialJson } from 'partial-json';
-import type { Notes } from '../shared';
+import type { Notes, RecordingPause } from '../shared';
 import { sanitizeNotes } from './notes-sanitize';
+import { pauseLength, placePauses } from './transcript-pauses';
 
 /** Parsed JSON of unknown shape: what an LLM returned. */
 type JsonObject = Record<string, unknown>;
@@ -13,17 +14,19 @@ interface PromptSegment {
   text?: string;
 }
 
-function transcriptToText(transcript: PromptSegment[] | null | undefined) {
+/** The transcript as the prompt gives it, one line per segment and one for each pause. */
+function transcriptToText(transcript: PromptSegment[] | null | undefined, pauses?: RecordingPause[] | null) {
   if (!Array.isArray(transcript) || transcript.length === 0) {
     return 'No transcript available.';
   }
 
-  return transcript
-    .map((seg) => {
-      const time = formatTime(seg.startTime || 0);
-      return `[${time}] ${seg.speaker || 'Speaker'}: ${seg.text}`;
-    })
-    .join('\n');
+  const { items, summary } = placePauses(transcript, pauses);
+  const lines = items.map((item) => {
+    if (item.type === 'pause') return `[Recording paused${item.pause.seconds === null ? '' : ` for ${pauseLength(item.pause.seconds)}`}]`;
+    const seg = item.segment;
+    return `[${formatTime(seg.startTime || 0)}] ${seg.speaker || 'Speaker'}: ${seg.text}`;
+  });
+  return (summary ? [`[${summary}]`, ...lines] : lines).join('\n');
 }
 
 function formatTime(seconds: number) {
@@ -176,12 +179,16 @@ function isMarkdownPrompt(prompt: string) {
   return !prompt.includes('"$schema"') && !prompt.includes('json\n{');
 }
 
-/** `calendar` is the event's block from `calendarPrompt()`, or ''. */
-function buildUserPrompt(transcriptText: string, markdown: boolean, meetingTitle = '', calendar = '') {
+const PAUSE_NOTE =
+  'The recording was paused during the meeting, as marked in the transcript. What was said meanwhile is unknown: ' +
+  'do not guess it, and do not treat what was said before and after a pause as one continuous discussion.';
+
+/** `calendar` is the event's block from `calendarPrompt()`, or ''. `paused`: the transcript has pause marks. */
+function buildUserPrompt(transcriptText: string, markdown: boolean, meetingTitle = '', calendar = '', paused = false) {
   const title = meetingTitle
     ? `The meeting is titled ${JSON.stringify(meetingTitle)} in the calendar or meeting app. Use exactly that as the notes title, and use it as context for the discussion.\n\n`
     : '';
-  const context = calendar ? `${title}${calendar}\n\n` : title;
+  const context = [calendar ? `${title}${calendar}\n\n` : title, paused ? `${PAUSE_NOTE}\n\n` : ''].join('');
   return markdown
     ? `${context}Here is the meeting transcript:\n\n${transcriptText}\n\nGenerate the meeting notes as instructed.`
     : `${context}Here is the meeting transcript:\n\n${transcriptText}\n\nGenerate structured meeting notes in JSON format as specified.`;

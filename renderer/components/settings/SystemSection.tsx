@@ -5,6 +5,7 @@ import { SettingsGroup, ExternalLink } from './SettingsParts';
 import { isMac, isLinux } from '../../lib/os';
 import MacPermissions from './MacPermissions';
 import LinuxAudio from './LinuxAudio';
+import KeyStorage from './KeyStorage';
 import { errorMessage } from '../../lib/errors';
 import type { FfmpegBinaryInfo, FfmpegInstallProgress, UpdaterState, UpdaterStatus } from '@shared';
 
@@ -59,9 +60,10 @@ function StatusLine({ tone, children, className = '' }: StatusLineProps) {
 interface SystemSectionProps {
   /** Whether the System tab is showing. */
   active: boolean;
+  onKeysUnlocked: () => void;
 }
 
-export default function SystemSection({ active }: SystemSectionProps) {
+export default function SystemSection({ active, onKeysUnlocked }: SystemSectionProps) {
   const [appVersion, setAppVersion] = useState(typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '');
   const [updaterStatus, setUpdaterStatus] = useState<UpdaterState | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
@@ -206,6 +208,7 @@ export default function SystemSection({ active }: SystemSectionProps) {
     <div className="space-y-24">
       {isMac && <MacPermissions />}
       {isLinux && <LinuxAudio />}
+      <KeyStorage active={active} onUnlocked={onKeysUnlocked} />
 
       {/* ── FFmpeg ─────────────────────────────────────────────────────────── */}
       <SettingsGroup
