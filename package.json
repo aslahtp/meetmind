@@ -42,7 +42,7 @@
   },
   "main": "dist/electron/entry.js",
   "desktopName": "meetmind.desktop",
-  "packageManager": "pnpm@12.3.4",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "predev": "pnpm run generate-icons && pnpm run build:ext",
     "dev": "concurrently \"vite\" \"pnpm run dev:electron\"",
