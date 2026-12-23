@@ -1,0 +1,51 @@
+// Backup and restore (Settings › Storage). Sources: electron/services/backup.ts and backup-format.ts.
+
+/** What a backup made now would hold. */
+export interface BackupInfo {
+  meetings: number;
+  audioFiles: number;
+  audioBytes: number;
+  /** Saved keys the system won't decrypt, which would be missing from the backup. */
+  lockedKeys: number;
+}
+
+export interface BackupOptions {
+  audio: boolean;
+  settings: boolean;
+  /** Encrypts the whole file, which then includes API keys and calendar logins too. */
+  password?: string;
+}
+
+/** What restoring a backup on this computer would do. */
+export interface BackupPreview {
+  /** ISO time the backup was made. */
+  createdAt: string;
+  appVersion: string;
+  meetings: number;
+  /** Meetings that aren't on this computer, and the audio that comes with them. */
+  newMeetings: number;
+  audioFiles: number;
+  audioBytes: number;
+  hasSettings: boolean;
+  hasKeys: boolean;
+  /** Meetings already on this computer. */
+  localMeetings: number;
+  /** This computer's "Keep recordings" period, which also applies to restored audio; 0 = forever. */
+  retentionDays: number;
+}
+
+/** An opened backup: its preview, or a request for the password it needs first. */
+export type OpenedBackup = { name: string } & ({ needsPassword: true } | { needsPassword: false; preview: BackupPreview });
+
+export interface RestoreResult {
+  added: number;
+  audioFiles: number;
+  settings: boolean;
+  /** Keys and calendar lists filled in. */
+  keys: number;
+}
+
+export interface BackupProgress {
+  /** 0 to 1. */
+  fraction: number;
+}

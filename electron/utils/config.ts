@@ -302,26 +302,33 @@ const cipher: SecretCipher = {
   },
 };
 
+// Every provider field typed in as a password, the Notion token (both names) and the calendars
+// (an ICS link is a credential, and Google accounts hold OAuth tokens).
+const CREDENTIAL_KEYS = [
+  ...providerConfigKeys().filter((field) => field.type === 'password').map((field) => field.configKey),
+  'notionToken',
+  'notionApiKey',
+  'calendars',
+];
+
 const secretStore = createSecretStore({
   file: {
     read: () => store.store as Record<string, unknown>,
     write: (settings) => { store.store = settings as StoredConfig; },
   },
   cipher,
-  // Every provider field typed in as a password, the Notion token (both names) and the calendars
-  // (an ICS link is a credential, and Google accounts hold OAuth tokens).
-  keys: [
-    ...providerConfigKeys().filter((field) => field.type === 'password').map((field) => field.configKey),
-    'notionToken',
-    'notionApiKey',
-    'calendars',
-  ],
+  keys: CREDENTIAL_KEYS,
 });
 
 /** Encrypts credentials an older version (or a system without a keyring) saved as plain text. */
 function protectSavedKeys() {
   secretStore.retry();
   return secretStore.protect();
+}
+
+/** Whether a credential is saved but can't be decrypted right now, so it reads as empty. */
+function isCredentialLocked(key: string) {
+  return secretStore.isLocked(key);
 }
 
 function getKeyStorageStatus(): KeyStorageStatus {
@@ -514,6 +521,8 @@ export {
   setConfig,
   setMultipleConfig,
   protectSavedKeys,
+  CREDENTIAL_KEYS,
+  isCredentialLocked,
   getKeyStorageStatus,
   retryLockedKeys,
   setMacKeyEncryption,
