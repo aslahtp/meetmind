@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CAPTURE_STRATEGIES, HEARD_THRESHOLD, describeAudioTest, peakOf } from '../renderer/lib/audioTest';
 
-import { MAC_CAPTURE_STRATEGIES, DEFAULT_MAC_CAPTURE_STRATEGY, normalizeMacCaptureStrategy } from '../electron/audio/mac-capture';
+import { macCaptureAttempts, MAC_CAPTURE_STRATEGIES, DEFAULT_MAC_CAPTURE_STRATEGY, normalizeMacCaptureStrategy } from '../electron/audio/mac-capture';
 import { FFMPEG_VERSION, ffmpegDownloads, pinnedTargets } from '../electron/audio/ffmpeg-sources';
 import { archiveType } from '../electron/audio/ffmpeg-fetch';
 
@@ -14,6 +14,32 @@ describe('mac capture strategies', () => {
 
   it('the Settings test offers exactly the strategies main understands', () => {
     expect(CAPTURE_STRATEGIES.map((s) => s.id).sort()).toEqual([...MAC_CAPTURE_STRATEGIES].sort());
+  });
+});
+
+describe('macCaptureAttempts', () => {
+  const order = (...args: Parameters<typeof macCaptureAttempts>) =>
+    macCaptureAttempts(...args).map((a) => (a.microphoneOnly ? 'mic' : a.strategy));
+
+  it('tries the chosen source, the other automatic one, then the microphone alone', () => {
+    expect(order('screen')).toEqual(['screen', 'frame', 'mic']);
+    expect(order('frame')).toEqual(['frame', 'screen', 'mic']);
+  });
+
+  it('never replaces the system picker, nor opens it unless chosen', () => {
+    expect(order('picker')).toEqual(['picker', 'mic']);
+    expect(order('picker', 'screen')).toEqual(['picker', 'mic']);
+    expect(order('screen', 'picker')).toEqual(['screen', 'frame', 'mic']);
+  });
+
+  it('starts with the source that worked last time', () => {
+    expect(order('screen', 'frame')).toEqual(['frame', 'screen', 'mic']);
+  });
+
+  it('gives only the first attempt time for permission prompts', () => {
+    const [first, ...rest] = macCaptureAttempts('screen').map((a) => a.timeoutMs);
+    expect(first).toBe(60_000);
+    expect(rest.every((ms) => ms < 20_000)).toBe(true);
   });
 });
 

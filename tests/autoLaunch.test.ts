@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { AUTO_LAUNCH_NAME, HIDDEN_ARG, resolveStartupState, buildAutostartEntry, autostartEnabled, createAutoLaunch } from '../electron/services/auto-launch';
+import { AUTO_LAUNCH_NAME, HIDDEN_ARG, resolveStartupState, buildAutostartEntry, autostartEnabled, startedAtLogin, createAutoLaunch } from '../electron/services/auto-launch';
 
 const quietLogger = { info() {}, warn() {}, error() {} };
 
@@ -209,5 +209,23 @@ describe('createAutoLaunch on Linux', () => {
     expect(linuxAuto(fs).sync(true)).toBe(true);
     expect(fs.store.has(ENTRY)).toBe(true);
     expect(linuxAuto(fakeFs()).sync(false)).toBe(false);
+  });
+});
+
+describe('startedAtLogin', () => {
+  it('reads --hidden on Windows and Linux', () => {
+    for (const platform of ['win32', 'linux']) {
+      expect(startedAtLogin({ platform, argv: ['MeetMind', HIDDEN_ARG] })).toBe(true);
+      expect(startedAtLogin({ platform, argv: ['MeetMind'], configured: true, wasOpenedAtLogin: true })).toBe(false);
+    }
+  });
+
+  it('asks macOS, and only counts it with launch at login on', () => {
+    const mac = (configured: boolean, wasOpenedAtLogin?: boolean) =>
+      startedAtLogin({ platform: 'darwin', argv: ['MeetMind'], configured, wasOpenedAtLogin });
+    expect(mac(true, true)).toBe(true);
+    expect(mac(false, true)).toBe(false);   // macOS reopened the apps that were running at shutdown
+    expect(mac(true, false)).toBe(false);
+    expect(mac(true, undefined)).toBe(false);
   });
 });

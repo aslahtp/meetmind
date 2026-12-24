@@ -38,10 +38,10 @@ import { registerBackupIpc } from './services/backup-ipc';
 import * as meetingDetector from './detection/meeting-detector';
 import { showOverlay, hideOverlay, destroyOverlay, recheckOverlay, setOverlayTheme, registerOverlayIpc } from './overlay/overlay-window';
 import { getPermissionStatus, requestPermission, openPermissionSettings } from './services/permissions';
-import { normalizeMacCaptureStrategy } from './audio/mac-capture';
-import { createAutoLaunch, HIDDEN_ARG } from './services/auto-launch';
+import { macCaptureAttempts, normalizeMacCaptureStrategy } from './audio/mac-capture';
+import { createAutoLaunch, startedAtLogin } from './services/auto-launch';
 import { registerMainWindowIpc, openMainWindow, getMainWindow, isMainWindowVisible, sendToMainWindow, recheckMainWindow, getViewState } from './window/main-window';
-import { registerCaptureIpc, startCapture, stopCapture, setCapturePaused, destroyCapture } from './audio/capture-window';
+import { registerCaptureIpc, startCapture, stopCapture, setCapturePaused, destroyCapture, type CaptureStartResult } from './audio/capture-window';
 
 import type { DisplayMediaRequestHandlerHandlerRequest, IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, OpenDialogOptions, Streams } from 'electron';
 import type {
@@ -112,12 +112,11 @@ if (isLinux && process.env.DISPLAY) app.commandLine.appendSwitch('ozone-platform
 // known cause. Must be set before the app is ready.
 if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
-// Launch at login (services/auto-launch.ts). A login launch on Windows and Linux passes --hidden,
-// so the app starts in the tray and only meeting detection and the overlay show up. Only the
+// Launch at login (services/auto-launch.ts). A login launch starts in the tray, so only meeting
+// detection and the overlay show up. Only the
 // packaged app registers: an unpackaged run (pnpm run dev, the run-meetmind driver) would point
 // the entry at the bare dev electron binary.
 const autoLaunch = createAutoLaunch({ app, isDev: !app.isPackaged, logger });
-const launchedHidden = !isMac && process.argv.includes(HIDDEN_ARG);
 
 // Uploads a session's notes to Notion. If the session already has a page (re-sync or
 // regenerated notes), the new page is created first and the old one is then moved to Notion's
@@ -311,8 +310,8 @@ function resolveStartupBackgroundColor(themeSetting: unknown) {
 // the CoreAudio Tap API; how the required video source is supplied is configurable there (see
 // electron/audio/mac-capture.ts), and Settings' "Test system audio" can try each strategy.
 
-// Strategy for the test capture currently running, overriding config.macCaptureStrategy.
-let testCaptureStrategy: MacCaptureStrategy | null = null;
+// Strategy for the capture being started or tested, overriding config.macCaptureStrategy.
+let captureStrategyOverride: MacCaptureStrategy | null = null;
 
 function screenLoopbackHandler(_request: DisplayMediaRequestHandlerHandlerRequest, callback: (streams: Streams | null) => void) {
   desktopCapturer.getSources({ types: ['screen'] }).then((sources) => {
@@ -330,7 +329,7 @@ function frameLoopbackHandler(request: DisplayMediaRequestHandlerHandlerRequest,
 }
 
 function currentMacCaptureStrategy() {
-  return normalizeMacCaptureStrategy(testCaptureStrategy || getConfig().macCaptureStrategy);
+  return normalizeMacCaptureStrategy(captureStrategyOverride || getConfig().macCaptureStrategy);
 }
 
 // Installed on the default session, which the capture window (recordings) and the main window
@@ -530,6 +529,7 @@ let recordingClock: RecordingClock | null = null;   // recorded and paused time,
 let recordingPauses: RecordingPause[] = [];
 let pauseChange: Promise<RecordingResult> | null = null;   // a pause or resume waiting for the capture window
 let stoppingRecording = false;
+let startingRecording = false;   // a start can take a while: permission prompts, fallbacks
 let captureMode: 'none' | 'renderer' | 'ffmpeg' = 'none';
 let rendererWriteStream: fs.WriteStream | null = null; // WriteStream for incremental renderer capture
 let rendererWebmPath: string | null = null; // Path to the in-progress .webm file
@@ -544,10 +544,9 @@ const cancelledSessions = new Set<string>();
 
 // Whether main can record system audio itself with FFmpeg if the renderer gets none: always on
 // Windows (WASAPI loopback); on Linux when PulseAudio (or pipewire-pulse) answers and this FFmpeg
-// can record from it; never on macOS. When it can, the renderer fails rather than record the
+// can record from it. Not asked on macOS, where it can't (see startMacCapture). When it can, the renderer fails rather than record the
 // microphone alone, so the FFmpeg fallback below takes over.
 async function canRecordSystemAudioWithFfmpeg() {
-  if (isMac) return false;
   if (!isLinux) return true;
   try {
     const info = await pulseInfo();
@@ -557,12 +556,42 @@ async function canRecordSystemAudioWithFfmpeg() {
   }
 }
 
+// The macOS source that gave system audio when the configured one didn't, until the app restarts or
+// the setting changes.
+let macFallback: { configured: MacCaptureStrategy; working: MacCaptureStrategy } | null = null;
+
+// macOS has no FFmpeg fallback for system audio, so it tries each way the capture window can get it.
+async function startMacCapture(): Promise<CaptureStartResult> {
+  const configured = normalizeMacCaptureStrategy(getConfig().macCaptureStrategy);
+  const working = macFallback?.configured === configured ? macFallback.working : null;
+  let result: CaptureStartResult = { ok: false, error: 'not started' };
+  try {
+    for (const { strategy, microphoneOnly, timeoutMs } of macCaptureAttempts(configured, working)) {
+      captureStrategyOverride = strategy;
+      installDisplayMediaHandler();
+      result = await startCapture({ requireSystemAudio: !microphoneOnly, microphoneOnly, timeoutMs });
+      if (!result.ok) {
+        logger.warn('Capture attempt failed', { strategy, microphoneOnly, error: result.error });
+        continue;
+      }
+      if (!microphoneOnly) {
+        macFallback = strategy === configured ? null : { configured, working: strategy };
+        if (macFallback) logger.info('Recording system audio through another source', macFallback);
+      }
+      break;
+    }
+  } finally {
+    captureStrategyOverride = null;
+    installDisplayMediaHandler();
+  }
+  return result;
+}
+
 // Starts the capture window (audio/capture-window.ts). True once audio is flowing.
 async function requestRendererCaptureStart() {
-  const requireSystemAudio = await canRecordSystemAudioWithFfmpeg();
-  // macOS may show permission prompts (screen & system audio, microphone) on the first
-  // recording, so give the user time to answer them.
-  const result = await startCapture({ requireSystemAudio, timeoutMs: isMac ? 60000 : 6000 });
+  const result = isMac
+    ? await startMacCapture()
+    : await startCapture({ requireSystemAudio: await canRecordSystemAudioWithFfmpeg(), timeoutMs: 6000 });
   if (!result.ok) {
     logger.warn('Capture window could not start', { error: result.error });
     return false;
@@ -703,14 +732,23 @@ async function waitForCalendarMatch(sessionId: string) {
 // (Google Meet, Zoom, Teams) but rarely the link. Without a link or platform (the app's Record
 // button, the tray), the meeting detection sees supplies them (resolveMeetingSource), unless the
 // beta setting recordUsesDetectedMeeting is off.
-async function handleStartRecording(
+async function handleStartRecording(...args: Parameters<typeof beginRecording>): Promise<RecordingResult> {
+  if (isRecording || startingRecording) return { success: false, error: 'Already recording' };
+  startingRecording = true;
+  try {
+    return await beginRecording(...args);
+  } finally {
+    startingRecording = false;
+  }
+}
+
+async function beginRecording(
   sessionId?: string | null,
   rawUrl?: string | null,
   rawTitle?: string | null,
   rawPlatform?: string | null,
   calendarEvent?: CalendarEventRef | null,
 ): Promise<RecordingResult> {
-  if (isRecording) return { success: false, error: 'Already recording' };
   if (backupJobs?.isRestoring()) return { success: false, error: 'A backup is being restored. Try again once it’s done.' };
 
   currentSessionId = sessionId || newSessionId();
@@ -1434,13 +1472,13 @@ function registerIpcHandlers() {
   // "Test system audio" runs one short renderer capture per strategy: main swaps the
   // display-media handler to that strategy for the test, then restores the configured one.
   ipc.handle('capture:test-begin', (_e, strategy) => {
-    if (isRecording) return { success: false, error: 'Stop the current recording first' };
-    testCaptureStrategy = normalizeMacCaptureStrategy(strategy);
+    if (isRecording || startingRecording) return { success: false, error: 'Stop the current recording first' };
+    captureStrategyOverride = normalizeMacCaptureStrategy(strategy);
     installDisplayMediaHandler();
-    return { success: true, strategy: testCaptureStrategy };
+    return { success: true, strategy: captureStrategyOverride };
   });
   ipc.handle('capture:test-end', () => {
-    testCaptureStrategy = null;
+    captureStrategyOverride = null;
     installDisplayMediaHandler();
     return true;
   });
@@ -2376,6 +2414,12 @@ app.whenReady().then(async () => {
   if (isMac && !app.isPackaged) app.dock?.setIcon(path.join(appRoot, 'assets/icons/icon.png'));
   // A restart into an automatically installed update comes back where it was: in the tray.
   const relaunchedAfterUpdate = takeHiddenRelaunch();
+  const launchedHidden = startedAtLogin({
+    platform: process.platform,
+    argv: process.argv,
+    configured: getConfig().autoLaunch,
+    wasOpenedAtLogin: isMac ? app.getLoginItemSettings().wasOpenedAtLogin : undefined,
+  });
   if (launchedHidden) logger.info('Started at login; staying in the tray');
   else if (relaunchedAfterUpdate) logger.info('Restarted after an automatic update; staying in the tray');
   installDisplayMediaHandler();

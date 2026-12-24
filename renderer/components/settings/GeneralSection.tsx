@@ -144,9 +144,7 @@ export default function GeneralSection({ form, onChange }: GeneralSectionProps) 
         <RowList>
           <SettingRow
             label="Launch on startup"
-            description={isMac
-              ? 'Start MeetMind automatically when you log in.'
-              : 'Start MeetMind in the tray when you log in, ready to detect meetings.'}
+            description={`Start MeetMind in the ${isMac ? 'menu bar' : 'tray'} when you log in, ready to detect meetings.`}
             htmlFor="pref-auto-launch"
           >
             <Switch

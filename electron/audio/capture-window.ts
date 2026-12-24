@@ -127,11 +127,12 @@ function waitUntilReady() {
 /**
  * Opens the capture window and starts capturing. Resolves { ok: true, sources: { systemAudio,
  * mic } } once audio is flowing, or { ok: false, error } (the window is gone by then).
- *   requireSystemAudio: fail rather than record the microphone alone (main can fall back to FFmpeg)
+ *   requireSystemAudio: fail rather than record the microphone alone (main can fall back)
+ *   microphoneOnly: don't ask for system audio
  *   timeoutMs: how long the page may take to open its streams (macOS may show permission prompts)
  */
 async function startCapture(
-  { requireSystemAudio, timeoutMs }: { requireSystemAudio?: boolean; timeoutMs: number },
+  { requireSystemAudio, microphoneOnly, timeoutMs }: { requireSystemAudio?: boolean; microphoneOnly?: boolean; timeoutMs: number },
 ): Promise<CaptureStartResult> {
   destroyWindow();
   try {
@@ -150,7 +151,7 @@ async function startCapture(
       resolve(value);
     };
     if (!win) throw new Error('capture window is gone');
-    win.webContents.send('capture:start', { requireSystemAudio });
+    win.webContents.send('capture:start', { requireSystemAudio, microphoneOnly });
   });
 
   if (result.ok) capturing = true;
