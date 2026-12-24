@@ -66,6 +66,23 @@ Before then, move the pin to a newer month-end build (download it, compute its S
 
 ---
 
+## Meeting detection on macOS misses some calls
+
+**Affects:** macOS, where detection is new and has not been tried in real calls before release.
+
+### What happens
+
+- **Google Meet or Teams installed as its own app** from Chrome or Edge isn't detected: its window belongs to an app MeetMind doesn't know.
+- **Safari** counts only while a Safari window shows a meeting title. Safari shares its audio process with other apps that use web pages, so its microphone use alone says too little.
+- **"Meeting ended?" can appear during a call** if the meeting app lets go of the microphone while you are muted for more than 15 seconds. MeetMind never stops a recording by itself.
+- **After allowing Screen & System Audio Recording**, macOS may only let MeetMind read window titles once it is reopened.
+
+### Workaround
+
+Start with **Record** in the app or the menu bar. MeetMind logs the bundle id of each app it sees using the microphone (never window titles), so the Logs page helps when reporting a missed call.
+
+---
+
 ## Intel Mac FFmpeg stays at 9.0.2
 
 **Affects:** Intel Macs: the FFmpeg bundled in the Intel DMG and the one the in-app download installs. Apple silicon, Windows and Linux are not affected.

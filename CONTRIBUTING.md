@@ -11,7 +11,7 @@ Thanks for helping improve MeetMind. Bug reports, feature ideas, documentation f
 
 ## Development setup
 
-MeetMind is an Electron app for Windows, macOS and Linux. You need Windows 10/11, macOS 14.2+ or an x64 Linux desktop, Node.js 22.12+ and [pnpm](https://pnpm.io/) (never npm or npx). Meeting detection and the FFmpeg recording fallback are Windows and Linux only. Run `pnpm run fetch-ffmpeg` once to get the pinned FFmpeg build (on a Mac, `pnpm run fetch-ffmpeg -- --arch arm64` or `x64` for just yours, or install it with Homebrew).
+MeetMind is an Electron app for Windows, macOS and Linux. You need Windows 10/11, macOS 14.2+ or an x64 Linux desktop, Node.js 22.12+ and [pnpm](https://pnpm.io/) (never npm or npx). The FFmpeg recording fallback is Windows and Linux only. Run `pnpm run fetch-ffmpeg` once to get the pinned FFmpeg build (on a Mac, `pnpm run fetch-ffmpeg -- --arch arm64` or `x64` for just yours, or install it with Homebrew).
 
 ```bash
 git clone https://github.com/aslahtp/meetmind.git

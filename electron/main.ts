@@ -41,7 +41,7 @@ import { getPermissionStatus, requestPermission, openPermissionSettings } from '
 import { macCaptureAttempts, normalizeMacCaptureStrategy } from './audio/mac-capture';
 import { createAutoLaunch, startedAtLogin } from './services/auto-launch';
 import { registerMainWindowIpc, openMainWindow, getMainWindow, isMainWindowVisible, sendToMainWindow, recheckMainWindow, getViewState } from './window/main-window';
-import { registerCaptureIpc, startCapture, stopCapture, setCapturePaused, destroyCapture, type CaptureStartResult } from './audio/capture-window';
+import { registerCaptureIpc, startCapture, stopCapture, setCapturePaused, destroyCapture, CAPTURE_CANCELLED, type CaptureStartResult } from './audio/capture-window';
 
 import type { DisplayMediaRequestHandlerHandlerRequest, IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, OpenDialogOptions, Streams } from 'electron';
 import type {
@@ -113,8 +113,7 @@ if (isLinux && process.env.DISPLAY) app.commandLine.appendSwitch('ozone-platform
 if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 // Launch at login (services/auto-launch.ts). A login launch starts in the tray, so only meeting
-// detection and the overlay show up. Only the
-// packaged app registers: an unpackaged run (pnpm run dev, the run-meetmind driver) would point
+// detection and the overlay show up. Only the packaged app registers: an unpackaged run (pnpm run dev, the run-meetmind driver) would point
 // the entry at the bare dev electron binary.
 const autoLaunch = createAutoLaunch({ app, isDev: !app.isPackaged, logger });
 
@@ -544,8 +543,8 @@ const cancelledSessions = new Set<string>();
 
 // Whether main can record system audio itself with FFmpeg if the renderer gets none: always on
 // Windows (WASAPI loopback); on Linux when PulseAudio (or pipewire-pulse) answers and this FFmpeg
-// can record from it. Not asked on macOS, where it can't (see startMacCapture). When it can, the renderer fails rather than record the
-// microphone alone, so the FFmpeg fallback below takes over.
+// can record from it. Not asked on macOS, where it can't (see startMacCapture). When it can, the
+// renderer fails rather than record the microphone alone, so the FFmpeg fallback below takes over.
 async function canRecordSystemAudioWithFfmpeg() {
   if (!isLinux) return true;
   try {
@@ -571,6 +570,7 @@ async function startMacCapture(): Promise<CaptureStartResult> {
       installDisplayMediaHandler();
       result = await startCapture({ requireSystemAudio: !microphoneOnly, microphoneOnly, timeoutMs });
       if (!result.ok) {
+        if (result.error === CAPTURE_CANCELLED) break;   // quitting: don't open another window
         logger.warn('Capture attempt failed', { strategy, microphoneOnly, error: result.error });
         continue;
       }

@@ -40,7 +40,7 @@ export default function MacBrowserMeetings({ initial = null }: MacBrowserMeeting
     <SettingRow
       label="Meetings in a browser"
       description={allowed
-        ? 'MeetMind reads the titles of browser windows while the browser uses your microphone. They stay on this Mac.'
+        ? 'MeetMind reads window titles only while a browser, Zoom or Teams uses your microphone. They stay on this Mac.'
         : 'To recognise Google Meet, Zoom or Teams in a browser, MeetMind needs Screen & System Audio Recording, which lets it read window titles. The Zoom and Teams apps are detected without it. macOS may ask you to reopen MeetMind afterwards.'}
     >
       <div className="flex items-center gap-16">

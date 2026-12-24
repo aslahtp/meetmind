@@ -66,7 +66,13 @@
         </ol>
 
         <h2>Recording a call</h2>
-        <p>Automatic meeting detection isn't available on macOS yet, so start a recording in one of these ways:</p>
+        <p>MeetMind notices calls by itself: when Google Meet, Zoom or Teams starts using your microphone, a small prompt
+          at the top of the screen offers to record, and when the call ends it asks whether to stop. The Zoom and Teams
+          apps need nothing extra. For meetings in Chrome, Edge, Brave, Arc, Firefox, Opera, Vivaldi or Safari, allow
+          <strong>Screen &amp; System Audio Recording</strong>: MeetMind recognises them by the window title, which it
+          reads only while such a browser or app is using the microphone. This is new on macOS and in beta; the
+          switch is in <strong>Settings › General</strong>.</p>
+        <p>You can also start a recording with:</p>
         <ul>
           <li>the Record button in the app or the menu bar icon;</li>
           <li>the reminder MeetMind shows when a meeting in your connected calendar (Google, Outlook, iCloud or any ICS
@@ -83,7 +89,8 @@
             again in Settings › System.</li>
           <li>MeetMind tells you when an update is out and opens the release page; you install it by downloading the new
             DMG.</li>
-          <li>Meeting detection is planned but not available yet.</li>
+          <li>Meeting detection is new. Google Meet or Teams installed as its own app from a browser isn't detected yet, so
+            press Record for those.</li>
         </ul>
         <p>Found something that doesn't work on your Mac? <a
             href="https://github.com/aslahtp/meetmind/issues/new?template=bug_report.yml">Report it on GitHub</a>; there

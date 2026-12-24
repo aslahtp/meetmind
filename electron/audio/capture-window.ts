@@ -124,6 +124,9 @@ function waitUntilReady() {
   });
 }
 
+/** The error of a start that destroyCapture() ended, e.g. because the app is quitting. */
+const CAPTURE_CANCELLED = 'cancelled';
+
 /**
  * Opens the capture window and starts capturing. Resolves { ok: true, sources: { systemAudio,
  * mic } } once audio is flowing, or { ok: false, error } (the window is gone by then).
@@ -206,7 +209,7 @@ async function setCapturePaused(paused: boolean): Promise<boolean> {
 }
 
 function destroyCapture() {
-  onStartResult?.({ ok: false, error: 'cancelled' });
+  onStartResult?.({ ok: false, error: CAPTURE_CANCELLED });
   onStopDone?.();
   destroyWindow();
 }
@@ -249,4 +252,4 @@ function registerCaptureIpc(nextHooks: CaptureHooks = {}) {
 }
 
 export type { CaptureSources, CaptureStartResult, CaptureLevels, CaptureHooks };
-export { registerCaptureIpc, startCapture, stopCapture, setCapturePaused, destroyCapture, probeCaptureWindow };
+export { registerCaptureIpc, startCapture, stopCapture, setCapturePaused, CAPTURE_CANCELLED, destroyCapture, probeCaptureWindow };
