@@ -4,6 +4,7 @@ import { useApp } from '../../lib/app-context';
 import { SegmentedControl, Switch, type SegmentedOption } from '../ui/index';
 import type { ThemeSetting } from '@shared';
 import { SettingsGroup, SettingRow, RowList } from './SettingsParts';
+import MacBrowserMeetings from './MacBrowserMeetings';
 import { isMac, isLinux } from '../../lib/os';
 import type { FormChange, SettingsForm } from './types';
 
@@ -14,6 +15,10 @@ const THEME_OPTIONS: SegmentedOption<ThemeSetting>[] = [
 ];
 
 const RECENT_LIMIT_OPTIONS = [5, 10, 15].map((n) => ({ value: n, label: String(n) }));
+
+function BetaPill() {
+  return <span className="pill-quiet ml-8 px-8 py-0 align-middle">Beta</span>;
+}
 
 interface GeneralSectionProps {
   form: SettingsForm;
@@ -103,45 +108,35 @@ export default function GeneralSection({ form, onChange }: GeneralSectionProps) 
       >
         <RowList>
           <SettingRow
-            label="Detect meetings"
-            description={isMac
-              ? 'Not available on macOS yet. Start recordings with Record, or from the Chrome extension.'
-              : isLinux
-                ? 'Shows a floating prompt to record when the Zoom app, or Google Meet, Zoom or Teams in a browser, starts using your microphone. Browser meetings are detected on X11 sessions; on Wayland, use the Chrome extension.'
-                : 'Shows a floating prompt to record when Google Meet, Zoom or Teams starts using your microphone, and keeps a timer on screen while you record.'}
-            htmlFor={isMac ? undefined : 'pref-meeting-detection'}
+            label={isMac ? <>Detect meetings<BetaPill /></> : 'Detect meetings'}
+            description={isLinux
+              ? 'Shows a floating prompt to record when the Zoom app, or Google Meet, Zoom or Teams in a browser, starts using your microphone. Browser meetings are detected on X11 sessions; on Wayland, use the Chrome extension.'
+              : 'Shows a floating prompt to record when Google Meet, Zoom or Teams starts using your microphone, and keeps a timer on screen while you record.'}
+            htmlFor="pref-meeting-detection"
           >
-            {!isMac && (
-              <Switch
-                id="pref-meeting-detection"
-                label="Detect meetings"
-                checked={form.meetingDetection !== false}
-                onChange={(v: boolean) => onChange('meetingDetection', v)}
-              />
-            )}
+            <Switch
+              id="pref-meeting-detection"
+              label="Detect meetings"
+              checked={form.meetingDetection !== false}
+              onChange={(v: boolean) => onChange('meetingDetection', v)}
+            />
           </SettingRow>
-          {!isMac && (
-            <SettingRow
-              label={(
-                <>
-                  Save the meeting’s platform when you press Record
-                  <span className="pill-quiet ml-8 px-8 py-0 align-middle">Beta</span>
-                </>
-              )}
-              description={form.meetingDetection === false
-                ? 'Turn on meeting detection to use this.'
-                : 'Starting a recording with Record or from the tray during a detected call saves it as Google Meet, Zoom or Teams (an untitled Google Meet keeps its link), as recording from the prompt does.'}
-              htmlFor="pref-record-detected-meeting"
-            >
-              <Switch
-                id="pref-record-detected-meeting"
-                label="Save the meeting’s platform when you press Record"
-                checked={form.meetingDetection !== false && form.recordUsesDetectedMeeting !== false}
-                disabled={form.meetingDetection === false}
-                onChange={(v: boolean) => onChange('recordUsesDetectedMeeting', v)}
-              />
-            </SettingRow>
-          )}
+          {isMac && form.meetingDetection !== false && <MacBrowserMeetings />}
+          <SettingRow
+            label={<>Save the meeting’s platform when you press Record<BetaPill /></>}
+            description={form.meetingDetection === false
+              ? 'Turn on meeting detection to use this.'
+              : `Starting a recording with Record or from the ${isMac ? 'menu bar' : 'tray'} during a detected call saves it as Google Meet, Zoom or Teams (an untitled Google Meet keeps its link), as recording from the prompt does.`}
+            htmlFor="pref-record-detected-meeting"
+          >
+            <Switch
+              id="pref-record-detected-meeting"
+              label="Save the meeting’s platform when you press Record"
+              checked={form.meetingDetection !== false && form.recordUsesDetectedMeeting !== false}
+              disabled={form.meetingDetection === false}
+              onChange={(v: boolean) => onChange('recordUsesDetectedMeeting', v)}
+            />
+          </SettingRow>
         </RowList>
       </SettingsGroup>
 
