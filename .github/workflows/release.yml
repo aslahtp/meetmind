@@ -156,17 +156,18 @@ jobs:
             dist/desktop/latest.yml
             dist/meetmind-extension.zip
 
-  # macOS DMGs (Apple Silicon + Intel), ad-hoc signed: there is no Apple Developer ID yet. Both
+  # macOS DMGs (Apple Silicon + Intel), ad-hoc signed until the repository variable MAC_SIGNING is
+  # "true", then signed with a Developer ID and notarized (docs/MAC_SIGNING.md). Both
   # arches build in one electron-builder run so a single latest-mac.yml lists both. FFmpeg comes
   # from the per-arch pins in electron/audio/ffmpeg-sources.ts, each checked against its SHA-256.
-  # When signing is added: give this job a protected environment holding CSC_LINK,
-  # CSC_KEY_PASSWORD and the APPLE_API_KEY* notarization secrets, and update electron-builder.yml.
   build-mac:
     name: Build macOS app
     needs: check-version # alongside `checks`, as `build` explains
     if: needs.check-version.outputs.release_needed == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 90 # notarization waits for Apple
+    # The signing secrets live in this environment, which only `main` may use.
+    environment: ${{ vars.MAC_SIGNING == 'true' && 'mac-signing' || '' }}
     permissions:
       contents: read
     outputs:
@@ -188,14 +189,50 @@ jobs:
 
       # `build:mac` passes --publish never, like `build`.
       - name: Build macOS App
+        if: vars.MAC_SIGNING != 'true'
+        run: pnpm run build:mac
+
+      # With signing on: everything but packaging runs first, without the secrets.
+      - name: Compile for the signed build
+        if: vars.MAC_SIGNING == 'true'
+        run: pnpm exec vite build && pnpm run compile:electron
+
+      # The only step that sees the certificate and the notarization key.
+      - name: Package, sign and notarize
+        if: vars.MAC_SIGNING == 'true'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
-          pnpm run build:mac
-          ls -l dist/desktop/*.dmg dist/desktop/*-mac.zip dist/desktop/latest-mac.yml
+          for name in CSC_LINK CSC_KEY_PASSWORD API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            [ -n "${!name}" ] || { echo "::error::MAC_SIGNING is on but $name is empty (docs/MAC_SIGNING.md)"; exit 1; }
+          done
+          export APPLE_API_KEY="$RUNNER_TEMP/notary-key.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          (umask 077 && printf '%s\n' "$API_KEY_P8" > "$APPLE_API_KEY")
+          unset API_KEY_P8
+          pnpm exec electron-builder --mac --arm64 --x64 --config electron-builder.mac-signed.yml --publish never
+
+      # Gatekeeper must accept both apps as they are, with the notarization ticket attached.
+      - name: Verify Developer ID signature and notarization
+        if: vars.MAC_SIGNING == 'true'
+        run: |
+          for app in dist/desktop/mac-arm64/MeetMind.app dist/desktop/mac/MeetMind.app; do
+            codesign --display --verbose=2 "$app" 2>&1 | tee signature.txt
+            grep -q '^Authority=Developer ID Application: ' signature.txt || { echo "::error::$app has no Developer ID signature"; exit 1; }
+            grep -Eq '^CodeDirectory .*runtime' signature.txt || { echo "::error::$app has no hardened runtime"; exit 1; }
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+          done
 
       # Both apps signed and carrying FFmpeg, and one latest-mac.yml listing both update zips
       # (electron-updater picks the right one by arch; a missing entry strands that arch).
       - name: Verify apps
         run: |
+          ls -l dist/desktop/*.dmg dist/desktop/*-mac.zip dist/desktop/latest-mac.yml
           for app in dist/desktop/mac-arm64/MeetMind.app dist/desktop/mac/MeetMind.app; do
             codesign --verify --deep --strict --verbose=2 "$app"
             test -x "$app/Contents/Resources/ffmpeg/ffmpeg"

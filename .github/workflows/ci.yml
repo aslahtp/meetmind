@@ -293,6 +293,18 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+      # Developer ID builds need the hardened runtime, which can stop an app from starting. This
+      # signs the same app that way, without a certificate, so turning signing on holds no
+      # surprise. After the upload: testers get the app as released.
+      - name: Smoke test under the hardened runtime
+        timeout-minutes: 3
+        run: |
+          app=dist/desktop/mac-arm64/MeetMind.app
+          codesign --force --deep --options runtime --entitlements assets/entitlements.mac.plist --sign - "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -E '^CodeDirectory .*runtime'
+          "$app/Contents/MacOS/MeetMind" --smoke > smoke-hardened.txt || true
+          pnpm exec tsx scripts/check-smoke.ts smoke-hardened.txt "macOS arm64, hardened runtime"
+
   # Linux has no maintainer hardware either, so every PR builds the AppImage and .deb, checks the
   # bundled FFmpeg, and runs the headless self-test against a PulseAudio server with a null
   # output, which also records a second from that output's monitor (the FFmpeg fallback). The

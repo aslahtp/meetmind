@@ -56,6 +56,7 @@
     "build:dir": "vite build && pnpm run compile:electron && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --win --dir --config electron-builder.yml",
     "prebuild:mac": "pnpm run generate-icons && pnpm run build:ext",
     "build:mac": "vite build && pnpm run compile:electron && electron-builder --mac --arm64 --x64 --config electron-builder.yml --publish never",
+    "build:mac:signed": "vite build && pnpm run compile:electron && electron-builder --mac --arm64 --x64 --config electron-builder.mac-signed.yml --publish never",
     "build:mac:dir": "vite build && pnpm run compile:electron && electron-builder --mac --dir --config electron-builder.yml",
     "prebuild:linux": "pnpm run generate-icons && pnpm run build:ext",
     "build:linux": "vite build && pnpm run compile:electron && electron-builder --linux --x64 --config electron-builder.yml --publish never",

@@ -28,9 +28,11 @@ describe('nextCheckDelay', () => {
 });
 
 describe('canSelfUpdate', () => {
-  it('is on for Windows and a Linux AppImage, off for unsigned macOS and a Linux .deb', () => {
+  it('is on for Windows and a Linux AppImage, on macOS only when signed, off for a Linux .deb', () => {
     expect(canSelfUpdate('win32', {})).toBe(true);
     expect(canSelfUpdate('darwin', {})).toBe(false);
+    expect(canSelfUpdate('darwin', {}, { macSigned: true })).toBe(true);
+    expect(canSelfUpdate('linux', {}, { macSigned: true })).toBe(false);
     expect(canSelfUpdate('linux', { APPIMAGE: '/home/me/Apps/MeetMind.AppImage' })).toBe(true);
     expect(canSelfUpdate('linux', {})).toBe(false);
   });
