@@ -79,16 +79,24 @@ async function probeMacDetection(backend: DetectionBackend) {
     if (!found.ownWindow) throw new Error(`MeetMind's own window is not among ${found.windows} windows`);
     if (found.ownWindow.width !== 420) throw new Error(`unexpected window bounds: ${JSON.stringify(found.ownWindow)}`);
 
-    const rounds = 300;
-    for (let i = 0; i < 50; i++) { backend.readMicUsers(); mac.probe(title); }   // settle first
-    const before = process.memoryUsage().rss;
-    const loopStartedAt = Date.now();
-    for (let i = 0; i < rounds; i++) { backend.readMicUsers(); mac.probe(title); }
-    return {
-      ...found,
-      msPerPoll: Math.round(((Date.now() - loopStartedAt) / rounds) * 10) / 10,
-      grewMb: Math.round((process.memoryUsage().rss - before) / 1e5) / 10,
+    // Growth in later batches is a leak; in the first it is only caches filling up. Yields between
+    // rounds, as polling does, so macOS can free what it releases at the end of an event.
+    const grewKb = async (read: () => unknown) => {
+      const batches: number[] = [];
+      for (let batch = 0; batch < 4; batch++) {
+        const before = process.memoryUsage().rss;
+        for (let i = 0; i < 400; i++) {
+          read();
+          if (i % 10 === 9) await new Promise((resolve) => setTimeout(resolve, 1));
+        }
+        batches.push(Math.round((process.memoryUsage().rss - before) / 1024));
+      }
+      return batches;
     };
+    const startedLoops = Date.now();
+    const micGrewKb = await grewKb(() => backend.readMicUsers());
+    const windowsGrewKb = await grewKb(() => mac.probe(title));
+    return { ...found, rawWindows: found.windows, micGrewKb, windowsGrewKb, loopsMs: Date.now() - startedLoops };
   } finally {
     win.destroy();
   }
