@@ -7,6 +7,9 @@ import {
   exeFromConsentKey,
   linuxAppId,
   appFromWindowTitle,
+  macAppId,
+  macWindowApp,
+  isMeetingCapable,
   mergeMicUsers,
   browsersMissingFromRegistry,
   cleanMeetingTitle,
@@ -233,5 +236,70 @@ describe('Linux', () => {
   it('ignores MeetMind itself on the mic', () => {
     expect(run(Array(DEBOUNCE_TICKS + 1).fill({ micExes: ['meetmind', 'zoom'], selfExe: 'meetmind', windows: [] })).events).toHaveLength(1);
     expect(run(Array(DEBOUNCE_TICKS + 1).fill({ micExes: ['meetmind'], selfExe: 'meetmind', windows: [] })).events).toEqual([]);
+  });
+});
+
+describe('macOS', () => {
+  it('folds each app’s bundle ids, helpers and beta channels onto one id', () => {
+    const cases: Array<[string, string]> = [
+      ['com.google.Chrome', 'chrome'],
+      ['com.google.Chrome.helper', 'chrome'],
+      ['com.google.Chrome.beta.helper', 'chrome'],
+      ['org.chromium.Chromium.helper', 'chromium'],
+      ['com.microsoft.edgemac.helper', 'msedge'],
+      ['com.brave.Browser.helper', 'brave'],
+      ['company.thebrowser.Browser.helper', 'arc'],
+      ['org.mozilla.firefox', 'firefox'],
+      ['com.operasoftware.Opera.helper', 'opera'],
+      ['com.vivaldi.Vivaldi', 'vivaldi'],
+      ['com.apple.WebKit.GPU', 'safari'],
+      ['us.zoom.xos', 'zoom'],
+      ['com.microsoft.teams2', 'teams'],
+      ['com.microsoft.teams2.modulehost', 'teams'],
+    ];
+    for (const [bundleId, id] of cases) {
+      expect(macAppId(bundleId), bundleId).toBe(id);
+      expect(isMeetingCapable(id), id).toBe(true);
+    }
+  });
+
+  it('leaves other apps alone, including ones whose id only starts the same', () => {
+    expect(macAppId('com.spotify.client')).toBe('com.spotify.client');
+    expect(macAppId('com.google.ChromeRemoteDesktop')).toBe('com.google.chromeremotedesktop');
+    expect(isMeetingCapable(macAppId('com.apple.VoiceMemos'))).toBe(false);
+    expect(macAppId('')).toBe('');
+    expect(macAppId(null)).toBe('');
+  });
+
+  it('maps window owners onto the same ids', () => {
+    expect(['Google Chrome', 'Google Chrome Beta', 'Microsoft Edge', 'Brave Browser', 'Arc', 'Firefox', 'Opera', 'Vivaldi', 'Safari', 'Chromium', 'zoom.us', 'Microsoft Teams', 'Microsoft Teams (work or school)'].map(macWindowApp))
+      .toEqual(['chrome', 'chrome', 'msedge', 'brave', 'arc', 'firefox', 'opera', 'vivaldi', 'safari', 'chromium', 'zoom', 'teams', 'teams']);
+    expect(['Notes', 'Archive Utility', 'Finder', '', undefined].map(macWindowApp)).toEqual(['', '', '', '', '']);
+  });
+
+  const detect = (micIds: string[], windows: Array<{ owner: string; title: string }>) => run(Array(DEBOUNCE_TICKS + 1).fill({
+    micExes: micIds.map(macAppId),
+    windows: windows.map((w) => ({ exe: macWindowApp(w.owner), title: w.title, bounds: null })),
+    selfExe: 'MeetMind',
+  })).events;
+
+  it('detects a Meet tab in Chrome and in Safari, whose titles carry no browser name', () => {
+    expect(detect(['com.google.Chrome.helper'], [{ owner: 'Google Chrome', title: 'Meet - abc-defg-hij - Google Chrome' }])[0].meeting)
+      .toMatchObject({ key: 'meet|chrome', appLabel: 'Chrome', url: 'https://meet.google.com/abc-defg-hij' });
+    expect(detect(['com.apple.WebKit.GPU'], [{ owner: 'Safari', title: 'Meet - abc-defg-hij' }])[0].meeting)
+      .toMatchObject({ key: 'meet|safari', appLabel: 'Safari', title: 'abc-defg-hij' });
+  });
+
+  it('stays quiet for WebKit without a Safari meeting window, and for any browser without titles', () => {
+    expect(detect(['com.apple.WebKit.GPU'], [{ owner: 'Safari', title: 'Dictation help' }])).toEqual([]);
+    expect(detect(['com.apple.WebKit.GPU'], [{ owner: 'Google Chrome', title: 'Meet - abc-defg-hij' }])).toEqual([]);
+    expect(detect(['com.google.Chrome.helper'], [])).toEqual([]);
+  });
+
+  it('detects the Zoom and Teams apps without any window titles', () => {
+    expect(detect(['us.zoom.xos'], []).map((e) => e.meeting.key)).toEqual(['zoom|zoom']);
+    expect(detect(['com.microsoft.teams2.helper'], []).map((e) => e.meeting.key)).toEqual(['teams|teams']);
+    expect(detect(['com.microsoft.teams2'], [{ owner: 'Microsoft Teams', title: 'Design review | Microsoft Teams' }])[0].meeting.title)
+      .toBe('Design review');
   });
 });

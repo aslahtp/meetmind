@@ -8,12 +8,12 @@
 // its duration; koffi loads (Windows, macOS); on Linux, pactl reaches the audio server and the
 // bundled ffmpeg records a second from the default output's monitor (the FFmpeg fallback); the
 // permissions API answers; the meeting-detection backend loads and returns lists, including the
-// WASAPI audio sessions (Windows) or PulseAudio recording streams (Linux) it reads the mic users
-// from; the meeting overlay window loads, shows a prompt and its renderer acknowledges it; the
+// WASAPI audio sessions (Windows), PulseAudio recording streams (Linux) or Core Audio processes
+// (macOS) it reads the mic users from, and on macOS finds a window by its title; the meeting overlay window loads, shows a prompt and its renderer acknowledges it; the
 // main window loads the app and its renderer reports it mounted; the capture window loads; a saved key
 // reads back, and on Windows is encrypted in the settings file.
 
-import { app } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -58,6 +58,40 @@ function run(cmd: string, args: string[]) {
     proc.on('error', reject);
     proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${path.basename(cmd)} exited ${code}: ${stderr.slice(-300)}`))));
   });
+}
+
+// macOS: the real Core Audio and CoreGraphics calls, repeated so a wrong binding or a reference
+// released twice crashes here rather than on a user's Mac, and a leak shows up as memory growth.
+async function probeMacDetection(backend: DetectionBackend) {
+  const mac: typeof import('./detection/mac') = require('./detection/mac');
+  const title = 'MeetMind smoke: Prüfung 会議 🎙';
+  const win = new BrowserWindow({ width: 420, height: 240, title, webPreferences: { sandbox: true } });
+  try {
+    await win.loadURL('about:blank');
+    win.setTitle(title);
+    const startedAt = Date.now();
+    let found = mac.probe(title);
+    while (!found.ownWindow && Date.now() - startedAt < 5000) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      found = mac.probe(title);
+    }
+    if (!found.windows) throw new Error('the window list is empty');
+    if (!found.ownWindow) throw new Error(`MeetMind's own window is not among ${found.windows} windows`);
+    if (found.ownWindow.width !== 420) throw new Error(`unexpected window bounds: ${JSON.stringify(found.ownWindow)}`);
+
+    const rounds = 300;
+    for (let i = 0; i < 50; i++) { backend.readMicUsers(); mac.probe(title); }   // settle first
+    const before = process.memoryUsage().rss;
+    const loopStartedAt = Date.now();
+    for (let i = 0; i < rounds; i++) { backend.readMicUsers(); mac.probe(title); }
+    return {
+      ...found,
+      msPerPoll: Math.round(((Date.now() - loopStartedAt) / rounds) * 10) / 10,
+      grewMb: Math.round((process.memoryUsage().rss - before) / 1e5) / 10,
+    };
+  } finally {
+    win.destroy();
+  }
 }
 
 app.whenReady().then(async () => {
@@ -134,9 +168,9 @@ app.whenReady().then(async () => {
 
   await check('meeting-detection', async () => {
     const isLinux = process.platform === 'linux';
-    const backend: DetectionBackend | null = process.platform === 'win32' ? require('./detection/win32')
-      : isLinux ? require('./detection/linux') : null;
-    if (!backend) return { available: false, reason: `no backend for ${process.platform} yet` };
+    const isMac = process.platform === 'darwin';
+    const backend: DetectionBackend = isLinux ? require('./detection/linux')
+      : isMac ? require('./detection/mac') : require('./detection/win32');
     if (!backend.isAvailable()) {
       // Linux needs pactl, which is a system package rather than part of the app.
       if (isLinux) return { available: false, reason: backend.getLoadError()?.message };
@@ -152,7 +186,10 @@ app.whenReady().then(async () => {
     if (!Array.isArray(mic.sessions) || !Array.isArray(mic.registry) || !Array.isArray(windows)) {
       throw new Error('backend returned non-arrays');
     }
+    const native = isMac ? await probeMacDetection(backend) : undefined;
+    if (isMac && mic.sessionsError) throw new Error(mic.sessionsError);
     return {
+      ...native,
       available: true,
       audioSessions: mic.sessionsError ? `unavailable: ${mic.sessionsError}` : 'ok',
       sessionMicApps: mic.sessions.length,

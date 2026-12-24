@@ -6,13 +6,15 @@ import path from 'path';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 // Who is on the mic and which windows are open: Win32 APIs on Windows, PulseAudio/PipeWire and
-// Electron's window list on Linux (detection/linux.ts). macOS has no backend yet.
+// Electron's window list on Linux (detection/linux.ts), Core Audio and CoreGraphics on macOS
+// (detection/mac.ts).
 import {
   createDetectorState,
   reduceTick,
   dismissMeeting,
   mergeMicUsers,
   browsersMissingFromRegistry,
+  isMeetingCapable,
   type DetectorState,
   type MicUsers,
   type TickResult,
@@ -20,7 +22,7 @@ import {
 } from './meeting-rules';
 import type { DetectedMeeting } from '../shared/overlay';
 
-/** What a per-OS backend (win32.ts, linux.ts) provides. */
+/** What a per-OS backend (win32.ts, linux.ts, mac.ts) provides. */
 export interface DetectionBackend {
   isAvailable(): boolean;
   getLoadError(): Error | null;
@@ -28,7 +30,8 @@ export interface DetectionBackend {
   listVisibleWindows(): WindowInfo[];
 }
 
-const backend: DetectionBackend = process.platform === 'linux' ? require('./linux') : require('./win32');
+const backend: DetectionBackend = process.platform === 'linux' ? require('./linux')
+  : process.platform === 'darwin' ? require('./mac') : require('./win32');
 
 /** Callbacks `start()` takes. */
 interface DetectorHandlers {
@@ -70,6 +73,19 @@ function createHealth(now: number, prev: Health | null = null): Health {
   };
 }
 
+// macOS detection is a beta nobody has tested on every app: log each app the first time it takes the
+// mic (its id, never a window title), so a missed call can be traced to an app it doesn't know.
+const MAX_LOGGED_APPS = 50;
+const loggedApps = new Set<string>();
+
+function noteMacApps(ids: readonly string[]) {
+  for (const app of ids) {
+    if (loggedApps.has(app) || loggedApps.size >= MAX_LOGGED_APPS) continue;
+    loggedApps.add(app);
+    logger.info('App using the microphone', { app, supported: isMeetingCapable(app) });
+  }
+}
+
 // Logs when the audio-session source fails or recovers, and once per run when it sees a browser on
 // the mic that the consent registry doesn't (Windows has stopped updating the registry).
 function noteMicSources(mic: MicUsers) {
@@ -77,7 +93,7 @@ function noteMicSources(mic: MicUsers) {
     if (mic.sessionsError) {
       logger.warn(process.platform === 'win32'
         ? 'Audio sessions unreadable; meeting detection is using the consent registry only'
-        : 'Audio server unreadable; meeting detection cannot see which apps use the microphone', { error: mic.sessionsError });
+        : 'Audio system unreadable; meeting detection cannot see which apps use the microphone', { error: mic.sessionsError });
     } else {
       logger.info('Audio sessions readable again');
     }
@@ -118,6 +134,7 @@ function tick() {
     noteMicSources(mic);
     const micExes = mergeMicUsers(mic.sessions, mic.registry);
     for (const id of micExes) health.micApps.add(id);
+    if (process.platform === 'darwin') noteMacApps(micExes);
     result = reduceTick(state, {
       micExes,
       windows: backend.listVisibleWindows(),
