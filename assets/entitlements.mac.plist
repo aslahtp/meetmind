@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   macOS entitlements (electron-builder.yml `mac.entitlements`). They only take effect under the
-  hardened runtime, which is off while builds are ad-hoc signed; they are kept ready for when a
-  Developer ID and notarization are set up.
+  hardened runtime, which is off while builds are ad-hoc signed and on in Developer ID builds
+  (electron-builder.mac-signed.yml). CI starts the app under it on every pull request.
 -->
 <plist version="1.0">
 <dict>

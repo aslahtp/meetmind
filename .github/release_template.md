@@ -55,7 +55,7 @@ The macOS app isn't signed by Apple yet, so macOS asks you to confirm it once:
 4. In **Settings -> System -> Permissions**, allow **Microphone** and **Screen & System Audio Recording**.
 5. Play a video and click **Test** under **Settings -> System -> Test system audio** to check that MeetMind hears your Mac's audio.
 
-macOS forgets the permissions of an unsigned app after each update, so allow them again after updating. Updates aren't installed automatically on macOS: MeetMind tells you when one is out and opens this page. Meeting detection isn't available on macOS yet.
+macOS forgets the permissions of an unsigned app after each update, so allow them again after updating. Updates aren't installed automatically on macOS: MeetMind tells you when one is out and opens this page. Meeting detection is new on macOS and in beta: please [report](https://github.com/aslahtp/meetmind/issues) a call it misses.
 
 ### Linux App (beta)
 

@@ -22,7 +22,7 @@ const PERMISSIONS: { kind: PermissionKind; label: string; description: string }[
   {
     kind: 'screen',
     label: 'Screen & System Audio Recording',
-    description: 'Records the other participants. Also lets meeting detection read browser tab titles.',
+    description: 'Records the other participants. Also lets MeetMind recognise meetings in a browser.',
   },
 ];
 
@@ -41,6 +41,12 @@ export default function MacPermissions() {
 
   const refresh = useCallback(async () => {
     try { setStatus(await window.meetmind.permissions.status()); } catch { /* keep the last status */ }
+  }, []);
+
+  // Only builds signed by Apple's rules update themselves, and those keep their permissions.
+  const [signed, setSigned] = useState(false);
+  useEffect(() => {
+    window.meetmind?.updater?.getStatus?.().then((s) => setSigned(s?.canSelfUpdate === true)).catch(() => {});
   }, []);
 
   // Re-read when the window regains focus, e.g. back from System Settings.
@@ -99,8 +105,8 @@ export default function MacPermissions() {
           })}
         </RowList>
         <p className="hint">
-          This beta isn’t signed by Apple, so macOS forgets these permissions after each update; allow them again
-          afterwards. If MeetMind shows as allowed but still can’t record, remove it from the list in System Settings
+          {!signed && 'This beta isn’t signed by Apple, so macOS forgets these permissions after each update; allow them again afterwards. '}
+          If MeetMind shows as allowed but still can’t record, remove it from the list in System Settings
           and allow it again.
         </p>
       </SettingsGroup>

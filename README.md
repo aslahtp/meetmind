@@ -92,7 +92,7 @@ Because MeetMind records audio on your own computer, nothing joins the meeting a
 - **English–Indic code-switching**: accurate transcripts of mixed-language meetings with Sarvam AI's `saaras:v4` model (plus `saaras:v3` under older models), Deepgram's multilingual Nova-3, Speechmatics' bilingual packs (such as `en_ta`), Gladia's code-switching or Azure's Indian locales.
 - **Choice of note-generation model**: 17 providers, grouped in Settings: frontier labs (Google Gemini, Anthropic Claude, OpenAI, xAI Grok, Mistral AI), open-weight labs (DeepSeek, Qwen, Kimi, GLM, MiniMax), fast inference and model hubs (Groq, OpenRouter, Together AI, Fireworks AI) and local & custom (Ollama, LM Studio, or any OpenAI-compatible endpoint such as vLLM or LiteLLM), each with curated current models, a collapsible older-models picker and an optional custom model ID. Two free picks are suggested at the top: **OpenRouter Free** (OpenRouter's free models router, the default for new installs) and the **Gemini free tier**. Every provider except Gemini, Claude, GLM, MiniMax and Groq can list the models it offers with **Load available models**. Executive-style Markdown or structured JSON notes, a live preview of the notes as the model writes them, an editable system prompt, and an automatic fallback that can be any provider and model (for example Groq first, Gemini as backup).
 - **Easy to extend**: every speech-to-text and LLM engine is a small self-describing module, so adding a provider needs one file and one registry line (see [docs/ADDING_PROVIDERS.md](docs/ADDING_PROVIDERS.md)).
-- **Automatic meeting detection** (Windows and Linux; macOS coming later): when Google Meet, Zoom or Microsoft Teams starts using your microphone, a floating overlay offers to record, then shows the timer, a "Meeting ended?" prompt and processing status. No browser extension needed.
+- **Automatic meeting detection** (beta on macOS): when Google Meet, Zoom or Microsoft Teams starts using your microphone, a floating overlay offers to record, then shows the timer, a "Meeting ended?" prompt and processing status. No browser extension needed.
 - **Optional Google Meet and Zoom extension**: a floating overlay inside the Chrome tab with one-click recording and live processing status.
 - **Calendar integration**: add up to 5 calendars (any ICS link from Google, Outlook, Apple iCloud and others, with no setup, or a Google account through your own OAuth client) to see upcoming meetings on the dashboard and get a notification to start recording when one begins.
 - **Notes that know the meeting**: a recording is matched to its calendar event, and the event's agenda and the names of the people invited go to your notes provider with the transcript, which helps it get names and terms right. Email addresses, links and dial-in details are never sent, and one switch in Settings turns it off.
@@ -146,12 +146,12 @@ Every API key field in Settings has a "How to get a key" guide next to it.
 
 ### macOS app (beta)
 
-MeetMind for macOS needs **macOS 14.2 or later**. It's a beta: it isn't signed by Apple yet, and meeting detection isn't available on macOS yet (use **Record** or the Chrome extension).
+MeetMind for macOS needs **macOS 14.2 or later**. It's a beta: it isn't signed by Apple yet, and nobody on the project has a Mac to test on, so please [report](https://github.com/aslahtp/meetmind/issues) what doesn't work.
 
 1. From the [latest GitHub release](https://github.com/aslahtp/meetmind/releases/latest), download `MeetMind-x.y.z-arm64.dmg` for Apple silicon (M1 and later) or `MeetMind-x.y.z-x64.dmg` for Intel Macs. Open it and drag **MeetMind** to **Applications**.
 2. Open MeetMind. macOS will say it can't verify the developer. Click **Done**, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the MeetMind message. (On macOS 15 and later, Control-clicking the app and choosing Open no longer works for unsigned apps.)
 3. Set up your keys as in steps 2–3 above. FFmpeg is already included.
-4. In **Settings → System → Permissions**, allow **Microphone** and **Screen & System Audio Recording**. The second one is what records the other participants.
+4. In **Settings → System → Permissions**, allow **Microphone** and **Screen & System Audio Recording**. The second one is what records the other participants, and lets MeetMind recognise meetings in a browser.
 5. Play a video and use **Settings → System → Test system audio** to check that MeetMind hears your Mac's audio. If the selected method stays silent, try the others and pick the one that works.
 
 Because the beta isn't signed, macOS forgets its permissions after each update (allow them again), and updates are installed by downloading the new DMG: MeetMind tells you when one is available and opens the release page.
@@ -176,7 +176,7 @@ The AppImage updates itself like the Windows app; with the `.deb`, MeetMind tell
 
 ### Meeting detection
 
-On Windows and Linux, MeetMind watches for calls on its own: when Google Meet, Zoom or Teams (in a browser or the desktop app) starts using your microphone, a slim overlay unfolds at the top centre of the screen with a **Record** button (if the overlay can't be shown, a system notification offers to record instead). If you don't answer within 2 minutes, the prompt closes and won't come back for that meeting. Turn it off in **Settings → General → Meeting detection**. On Linux, browser meetings are recognised from window titles, which only X11 sessions expose (MeetMind runs through XWayland when it can); on a Wayland-only session it still detects the Zoom desktop app, and the Chrome extension covers browser meetings. Meeting detection isn't available on macOS yet.
+MeetMind watches for calls on its own: when Google Meet, Zoom or Teams (in a browser or the desktop app) starts using your microphone, a slim overlay unfolds at the top centre of the screen with a **Record** button (if the overlay can't be shown, a system notification offers to record instead). If you don't answer within 2 minutes, the prompt closes and won't come back for that meeting. Turn it off in **Settings → General → Meeting detection**. On Linux, browser meetings are recognised from window titles, which only X11 sessions expose (MeetMind runs through XWayland when it can); on a Wayland-only session it still detects the Zoom desktop app, and the Chrome extension covers browser meetings. On macOS (beta), the Zoom and Teams apps are detected as they are; meetings in a browser also need the Screen & System Audio Recording permission, because MeetMind recognises them by the window title. It reads titles only while one of these browsers or apps is using the microphone, and they never leave your Mac.
 
 ### Chrome extension (optional)
 
@@ -257,7 +257,7 @@ pnpm run fetch-ffmpeg
 pnpm run build:mac
 ```
 
-This produces `dist/desktop/MeetMind-X.Y.Z-arm64.dmg` and `MeetMind-X.Y.Z-x64.dmg`, ad-hoc signed, plus the zips and `latest-mac.yml` the in-app update check reads.
+This produces `dist/desktop/MeetMind-X.Y.Z-arm64.dmg` and `MeetMind-X.Y.Z-x64.dmg`, ad-hoc signed, plus the zips and `latest-mac.yml` the in-app update check reads. Signing with an Apple Developer ID is prepared but off: see [docs/MAC_SIGNING.md](docs/MAC_SIGNING.md).
 
 **Linux** (on Linux, x64): fetch FFmpeg, then build the AppImage and `.deb`:
 
@@ -291,7 +291,7 @@ Any app that plays audio on your computer: Google Meet, Zoom, Microsoft Teams, S
 
 ### Does MeetMind work on macOS or Linux?
 
-macOS: yes, as a beta for macOS 14.2 and later on Apple silicon and Intel Macs (see [macOS app](#macos-app-beta)). It records system audio with the Core Audio capture added in macOS 14.2; meeting detection isn't available on macOS yet. Linux: yes, as a beta for x64 (an AppImage and a `.deb`; see [Linux app](#linux-app-beta)). It records system audio through PulseAudio or PipeWire and detects meetings like the Windows app, except browser meetings on Wayland-only sessions.
+macOS: yes, as a beta for macOS 14.2 and later on Apple silicon and Intel Macs (see [macOS app](#macos-app-beta)). It records system audio with the Core Audio capture added in macOS 14.2 and detects meetings like the Windows app. Linux: yes, as a beta for x64 (an AppImage and a `.deb`; see [Linux app](#linux-app-beta)). It records system audio through PulseAudio or PipeWire and detects meetings like the Windows app, except browser meetings on Wayland-only sessions.
 
 ### Where is my data stored? Is it private?
 

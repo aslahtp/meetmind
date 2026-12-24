@@ -94,7 +94,7 @@
           "Notes written on your own computer with Ollama or LM Studio, or on a self-hosted OpenAI-compatible server such as vLLM or llama.cpp (transcription still uses a cloud speech-to-text engine)",
           "Suggested free picks in Settings: AssemblyAI and Groq Whisper for transcription, OpenRouter Free and the Gemini free tier for notes",
           "Selectable model for every speech-to-text and note-generation engine, with cross-provider fallback",
-          "Automatic meeting detection for Google Meet, Zoom and Teams with a floating record prompt (Windows and Linux)",
+          "Automatic meeting detection for Google Meet, Zoom and Teams with a floating record prompt (beta on macOS)",
           "Optional Chrome extension for Google Meet and Zoom",
           "Calendar reminders to start recording from up to 5 calendars: any ICS link (Google, Outlook, Apple iCloud) or a Google account",
           "Notes that use the matched calendar event's agenda and invited names, without email addresses or links",
@@ -2795,8 +2795,8 @@
                 <use href="#i-radar" />
               </svg></div>
             <h3>Automatic meeting detection</h3>
-            <p>On Windows and Linux, when Google Meet, Zoom or Teams picks up your mic, a floating prompt offers to record. No
-              browser extension needed. Coming to macOS.</p>
+            <p>When Google Meet, Zoom or Teams picks up your mic, a floating prompt offers to record. No browser extension
+              needed. In beta on macOS.</p>
             <div class="chips">
               <span class="chip"><svg class="logo" style="--brand:#00897B" aria-hidden="true">
                   <use href="#l-meet" />
@@ -3246,7 +3246,7 @@
                 </svg></span></summary>
             <div class="answer">
               <p>Any app that plays audio on your computer, including Google Meet, Zoom, Microsoft Teams, Slack, Discord
-                and Webex. On Windows and Linux, for Google Meet, Zoom and Teams, MeetMind detects the call and offers to start
+                and Webex. For Google Meet, Zoom and Teams, MeetMind detects the call and offers to start
                 recording; the optional Chrome extension adds a record button inside Meet and Zoom tabs. Guides:
                 <a href="google-meet-notes/">Google Meet</a>, <a href="zoom-meeting-notes/">Zoom</a>,
                 <a href="microsoft-teams-recorder/">Microsoft Teams</a>.</p>
@@ -3285,7 +3285,7 @@
                 </svg></span></summary>
             <div class="answer">
               <p>macOS: yes, as a beta for macOS 14.2 and later on Apple silicon and Intel Macs. It records system
-                audio with the Core Audio capture added in macOS 14.2; meeting detection isn't available on macOS yet.
+                audio with the Core Audio capture added in macOS 14.2 and detects meetings like the Windows app.
                 Linux: yes, as a beta for x64 (an AppImage and a .deb). It records system audio through PulseAudio or
                 PipeWire and detects meetings like the Windows app; on Wayland-only sessions, browser meetings aren't
                 detected, so use Record or the Chrome extension. See the <a href="mac/">macOS guide</a> and the

@@ -11,11 +11,15 @@ const RETRY_DELAYS_MS = [2, 10, 30, 60].map((minutes) => minutes * 60 * 1000);
 // An update restart after an automatic install starts in the tray if it happens within this long.
 const HIDDEN_RELAUNCH_WINDOW_MS = 10 * 60 * 1000;
 
-// Whether this install can download and install updates itself. Unsigned macOS builds can't
-// (Squirrel.Mac needs a stable signature); on Linux only an AppImage can replace itself ($APPIMAGE
+// Whether this install can download and install updates itself. On macOS only Developer ID signed
+// builds can (Squirrel.Mac needs a stable signature; see docs/MAC_SIGNING.md); on Linux only an AppImage can replace itself ($APPIMAGE
 // is set when one runs), while a .deb is updated by installing the new package. Windows always can.
-function canSelfUpdate(platform: string, env: Record<string, string | undefined> = {}) {
-  if (platform === 'darwin') return false;
+function canSelfUpdate(
+  platform: string,
+  env: Record<string, string | undefined> = {},
+  { macSigned = false }: { macSigned?: boolean } = {},
+) {
+  if (platform === 'darwin') return macSigned;
   if (platform === 'linux') return !!env.APPIMAGE;
   return true;
 }

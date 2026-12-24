@@ -7,6 +7,9 @@
 // which lists only the Run entries that start this exe, with whether Task Manager or
 // Settings › Apps › Startup has disabled them.
 //
+// macOS passes no arguments to a login item, but tells the app when it opened it at login
+// (`wasOpenedAtLogin`), and such a launch starts without a window too (startedAtLogin).
+//
 // Electron has no login items on Linux, so there it is an XDG autostart entry,
 // ~/.config/autostart/meetmind.desktop, that starts the app with --hidden. An AppImage runs from a
 // temporary mount, so the entry points at the AppImage file itself ($APPIMAGE). Desktops disable
@@ -56,6 +59,22 @@ interface LinuxDeps {
 const AUTO_LAUNCH_NAME = 'MeetMind';
 const HIDDEN_ARG = '--hidden';
 const AUTOSTART_FILE = 'meetmind.desktop';
+
+/**
+ * Whether the system started the app at login, so it stays in the background. macOS also reopens
+ * apps that were running at shutdown; without launch at login on, that opens the window as usual.
+ */
+function startedAtLogin({ platform, argv, configured, wasOpenedAtLogin }: {
+  platform: string;
+  argv: readonly string[];
+  /** The `autoLaunch` setting (macOS). */
+  configured?: boolean;
+  /** What macOS reports. */
+  wasOpenedAtLogin?: boolean;
+}): boolean {
+  if (platform === 'darwin') return configured === true && wasOpenedAtLogin === true;
+  return argv.includes(HIDDEN_ARG);
+}
 
 // Exec= quoting from the Desktop Entry spec: double quotes, with " ` $ \ escaped.
 function quoteExec(arg: string) {
@@ -291,5 +310,6 @@ export {
   buildAutostartEntry,
   autostartEnabled,
   linuxAutostart,
+  startedAtLogin,
   createAutoLaunch,
 };

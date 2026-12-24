@@ -39,8 +39,9 @@ Baseline: MeetMind 3.6.2 as described in `docs/ARCHITECTURE.md`.
 >   `userData/ffmpeg`.
 > - **Screen Recording can be requested programmatically** with `CGRequestScreenCaptureAccess()`
 >   (section 5.4 below says it can't); `electron/services/permissions.ts` uses it.
-> - **Meeting detection on macOS** (CoreAudio process list + CoreGraphics window titles) is not
->   built yet.
+> - **Meeting detection on macOS** (CoreAudio process list + CoreGraphics window titles) is
+>   built as a beta (4.26.0, `electron/detection/mac.ts`); Developer ID signing is ready but off
+>   (`docs/MAC_SIGNING.md`).
 
 > **How to read this plan.** Items marked **[verify]** are things I am not fully certain about, or that may have changed since my knowledge cutoff (framework versions, OS APIs, runner availability, pricing). Check each one against current official docs before committing to it. A consolidated list is in section 10.
 

@@ -5,7 +5,7 @@
 import type { Bounds, DetectedMeeting } from '../shared/overlay';
 import type { MeetingPlatform } from '../shared/session';
 
-/** A visible top-level window, as the backends list it. `exe` is the app id (an exe name, or a Linux app id). */
+/** A visible top-level window, as the backends list it. `exe` is the app id (an exe name, or a Linux or macOS app id). */
 interface WindowInfo {
   exe: string;
   title: string;
@@ -48,9 +48,9 @@ interface DetectorState {
 
 /** Apps on the mic from each source (the shape the backends' `readMicUsers()` returns). */
 interface MicUsers {
-  /** Active audio-session owners: exe names on Windows, `linuxAppId()`s on Linux. */
+  /** Active audio-session owners: exe names on Windows, `linuxAppId()`s on Linux, `macAppId()`s on macOS. */
   sessions: string[];
-  /** Consent-registry ids (Windows only; always empty on Linux). */
+  /** Consent-registry ids (Windows only; empty elsewhere). */
   registry: string[];
   /** Set when the audio-session source failed. */
   sessionsError: string | null;
@@ -79,7 +79,8 @@ const PLATFORMS: Record<MeetingPlatform, string> = {
   teams: 'Microsoft Teams',
 };
 
-// Windows exe names, then the Linux ids linuxAppId() and appFromWindowTitle() produce.
+// Windows exe names, then the ids Linux (linuxAppId(), appFromWindowTitle()) and macOS (macAppId(),
+// macWindowApp()) use.
 const BROWSERS: Record<string, string> = {
   'chrome.exe': 'Chrome',
   'msedge.exe': 'Edge',
@@ -95,11 +96,13 @@ const BROWSERS: Record<string, string> = {
   firefox: 'Firefox',
   opera: 'Opera',
   vivaldi: 'Vivaldi',
+  arc: 'Arc',
+  safari: 'Safari',
 };
 
 // Desktop meeting apps: holding the mic is enough to count as a call. Keys are what the mic
 // consent registry reports — an exe name for win32 apps, a package family name for packaged ones —
-// or, on Linux, a linuxAppId(). Microsoft has no Teams app for Linux; teams-for-linux is the
+// or a linuxAppId() or macAppId(). Microsoft has no Teams app for Linux; teams-for-linux is the
 // community one.
 const NATIVE_APPS: Record<string, { platform: MeetingPlatform; label: string; windowExe?: string }> = {
   'zoom.exe': { platform: 'zoom', label: 'Zoom app' },
@@ -108,6 +111,7 @@ const NATIVE_APPS: Record<string, { platform: MeetingPlatform; label: string; wi
   'msteams_8wekyb3d8bbwe': { platform: 'teams', label: 'Teams app', windowExe: 'ms-teams.exe' },
   zoom: { platform: 'zoom', label: 'Zoom app' },
   'teams-for-linux': { platform: 'teams', label: 'Teams app' },
+  teams: { platform: 'teams', label: 'Teams app' },
 };
 
 // Linux: process names PulseAudio/PipeWire reports for apps on the mic, folded onto one id per
@@ -144,6 +148,42 @@ const LINUX_TITLE_APPS: Array<[RegExp, string]> = [
   [/\s[-–—]\s+Mozilla Firefox$/i, 'firefox'],
   [/\s[-–—]\s+Opera$/i, 'opera'],
   [/\s[-–—]\s+Vivaldi$/i, 'vivaldi'],
+];
+
+// macOS: bundle ids Core Audio reports for apps on the mic, folded onto the ids above. An entry
+// also covers the bundle ids under it: browsers and Teams capture audio in a helper process
+// (com.google.Chrome.helper), and beta channels add a suffix (com.google.Chrome.beta).
+const MAC_BUNDLE_IDS: Array<[string, string]> = [
+  ['com.google.chrome', 'chrome'],
+  ['org.chromium.chromium', 'chromium'],
+  ['com.microsoft.edgemac', 'msedge'],
+  ['com.brave.browser', 'brave'],
+  ['company.thebrowser.browser', 'arc'],
+  ['org.mozilla', 'firefox'],
+  ['com.operasoftware', 'opera'],
+  ['com.vivaldi.vivaldi', 'vivaldi'],
+  ['com.apple.safari', 'safari'],
+  // Safari records in WebKit's shared GPU process, as other apps showing web pages do. Counting it
+  // as Safari is safe: a browser only counts once one of its own windows shows a meeting title.
+  ['com.apple.webkit', 'safari'],
+  ['us.zoom', 'zoom'],
+  ['com.microsoft.teams2', 'teams'],
+  ['com.microsoft.teams', 'teams'],
+];
+
+// macOS: the app name a window belongs to (kCGWindowOwnerName), beta channels included.
+const MAC_WINDOW_OWNERS: Array<[RegExp, string]> = [
+  [/^Google Chrome\b/i, 'chrome'],
+  [/^Chromium$/i, 'chromium'],
+  [/^Microsoft Edge\b/i, 'msedge'],
+  [/^Brave Browser\b/i, 'brave'],
+  [/^Arc$/i, 'arc'],
+  [/^Firefox\b/i, 'firefox'],
+  [/^Opera\b/i, 'opera'],
+  [/^Vivaldi\b/i, 'vivaldi'],
+  [/^Safari\b/i, 'safari'],
+  [/^zoom(?:\.us)?$/i, 'zoom'],
+  [/^(?:Microsoft Teams|MSTeams)\b/i, 'teams'],
 ];
 
 const DEBOUNCE_TICKS = 2;               // consecutive positive polls before prompting
@@ -186,6 +226,24 @@ function appFromWindowTitle(title: unknown): string {
   if (hit) return hit[1];
   if (ZOOM_TITLE.test(raw)) return 'zoom';
   return '';
+}
+
+/** macOS: the app id for a bundle id Core Audio reports (see MAC_BUNDLE_IDS), else that id in lower case. */
+function macAppId(bundleId: unknown): string {
+  const id = String(bundleId || '').toLowerCase();
+  const hit = MAC_BUNDLE_IDS.find(([prefix]) => id === prefix || id.startsWith(`${prefix}.`));
+  return hit ? hit[1] : id;
+}
+
+/** macOS: the app id for a window owner's name (see MAC_WINDOW_OWNERS), or '' for any other app. */
+function macWindowApp(ownerName: unknown): string {
+  const name = String(ownerName || '').replace(/[\u200b\u200e\u200f]/g, '').trim();
+  return MAC_WINDOW_OWNERS.find(([re]) => re.test(name))?.[1] || '';
+}
+
+/** Whether an app on the mic can be in a meeting MeetMind detects: a supported browser or meeting app. */
+function isMeetingCapable(id: string): boolean {
+  return !!(BROWSERS[id] || NATIVE_APPS[id]);
 }
 
 // One list of apps holding the mic from both sources: active WASAPI capture sessions (exe names)
@@ -383,6 +441,9 @@ export {
   exeFromConsentKey,
   linuxAppId,
   appFromWindowTitle,
+  macAppId,
+  macWindowApp,
+  isMeetingCapable,
   mergeMicUsers,
   browsersMissingFromRegistry,
   cleanMeetingTitle,

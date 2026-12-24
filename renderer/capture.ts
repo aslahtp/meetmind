@@ -68,9 +68,9 @@ async function openSystemStream(requireSystemAudio: boolean): Promise<MediaStrea
   return null;
 }
 
-async function start({ requireSystemAudio = bridge.platform === 'win32' }: CaptureStartOptions = {}) {
+async function start({ requireSystemAudio = bridge.platform === 'win32', microphoneOnly = false }: CaptureStartOptions = {}) {
   try {
-    const sysStream = await openSystemStream(requireSystemAudio);
+    const sysStream = microphoneOnly ? null : await openSystemStream(requireSystemAudio);
     if (sysStream) streams.push(sysStream);
 
     let micStream: MediaStream | null = null;

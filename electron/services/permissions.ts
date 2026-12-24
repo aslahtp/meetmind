@@ -7,8 +7,7 @@
 
 import { systemPreferences, shell } from 'electron';
 import type { PermissionKind, PermissionState, PermissionStatus } from '../shared';
-import logger from '../utils/logger';
-import { errorMessage } from '../utils/errors';
+import { screenCaptureAccess } from '../utils/core-graphics';
 
 const isMac = process.platform === 'darwin';
 
@@ -18,34 +17,10 @@ const SETTINGS_URLS: Record<string, string | undefined> = {
   audio: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture',
 };
 
-// CoreGraphics screen-capture preflight/request, via koffi (loaded lazily; macOS only). The
-// request call shows the system prompt once; after that the user has to use System Settings.
-interface CoreGraphicsApi {
-  preflight: () => boolean;
-  request: () => boolean;
-}
-
-let cg: CoreGraphicsApi | false | null = null;
-function coreGraphics() {
-  if (cg !== null) return cg;
-  try {
-    const koffi = require('koffi');
-    const lib = koffi.load('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics');
-    cg = {
-      preflight: lib.func('bool CGPreflightScreenCaptureAccess()'),
-      request: lib.func('bool CGRequestScreenCaptureAccess()'),
-    };
-  } catch (err) {
-    logger.warn('CoreGraphics screen-capture API unavailable', { error: errorMessage(err) });
-    cg = false;
-  }
-  return cg;
-}
-
 function screenStatus(): PermissionState {
   const status = systemPreferences.getMediaAccessStatus('screen');
   // getMediaAccessStatus can lag a fresh grant; CoreGraphics' preflight is authoritative for "granted".
-  const api = coreGraphics();
+  const api = screenCaptureAccess();
   if (status !== 'granted' && api && api.preflight()) return 'granted';
   return status;
 }
@@ -67,7 +42,7 @@ async function requestPermission(kind: PermissionKind | string) {
     return { granted };
   }
   if (kind === 'screen') {
-    const api = coreGraphics();
+    const api = screenCaptureAccess();
     const granted = api ? api.request() : false;
     return { granted };
   }

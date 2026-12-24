@@ -4,6 +4,5 @@
 - Local transcription (L): an offline option using whisper.cpp for sensitive meetings. Code-switching quality would need testing.
 - Redaction (M): mask phone numbers, emails and card numbers before anything goes to the notes provider or Notion.
 - Add scratchpad for the meeetings to note down anything and passes as context to summary generation
-- implement meeting detection in macOS
-- sign for windows, macOS and linux
+- Sign the apps: macOS is prepared but off until there is an Apple Developer ID (docs/MAC_SIGNING.md); Windows and Linux still to do.
 - add templates for each meeting types with different type of prompts

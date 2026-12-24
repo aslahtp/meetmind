@@ -1,10 +1,26 @@
 ---
 tags: [meta, changelog]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 # Changelog
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
+
+## [4.26.0] - 2026-12-24
+
+### Added
+
+- **macOS meeting detection (beta)**: MeetMind now notices Google Meet, Zoom and Teams calls on a Mac, offers to record, asks before stopping when the meeting ends, and saves the meeting's platform, as on Windows. Meetings in a browser (Chrome, Edge, Brave, Arc, Firefox, Opera, Vivaldi, Chromium or Safari) need the Screen & System Audio Recording permission; Settings › General shows whether it is allowed. On by default.
+- **macOS**: when a recording gets no system audio, MeetMind tries the other automatic capture method before recording the microphone alone.
+
+### Changed
+
+- **macOS**: with launch on startup on, MeetMind starts in the menu bar without opening its window.
+
+### Fixed
+
+- **macOS**: the floating recording timer can now be turned off, with the Detect meetings switch in Settings › General.
+- Pressing Record again while a recording is still starting no longer starts a second one.
 
 ## [4.25.0] - 2026-12-23
 

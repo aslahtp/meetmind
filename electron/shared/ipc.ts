@@ -447,6 +447,8 @@ type Invoke<C extends keyof IpcInvokeMap> = (...args: IpcInvokeMap[C]['args']) =
 export interface CaptureStartOptions {
   /** Fail rather than record the microphone alone (main can fall back to FFmpeg). */
   requireSystemAudio?: boolean;
+  /** Don't ask for system audio (macOS, after every way of getting it failed). */
+  microphoneOnly?: boolean;
 }
 
 /**

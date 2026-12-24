@@ -7,7 +7,7 @@ abstract: >-
   microphone, transcribes meetings with one of 12 speech-to-text engines (including Deepgram, AssemblyAI,
   OpenAI, ElevenLabs, Google Cloud, Azure AI Speech, Sarvam AI and Groq), generates meeting minutes with one of
   17 language-model providers (including Google Gemini, Anthropic Claude, OpenAI, xAI Grok, DeepSeek, Qwen,
-  OpenRouter and local models through Ollama or LM Studio), and syncs them to Notion. On Windows and Linux it detects Google Meet, Zoom and Teams calls and offers to record from a floating
+  OpenRouter and local models through Ollama or LM Studio), and syncs them to Notion. It detects Google Meet, Zoom and Teams calls and offers to record from a floating
   overlay; an optional Chrome extension adds a record button inside Meet and Zoom tabs.
 authors:
   - given-names: Aslah

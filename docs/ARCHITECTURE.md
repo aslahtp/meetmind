@@ -88,6 +88,7 @@ docs/            This file, GCS setup guide, known issues, new-features notes, b
 site/            Static marketing site published to GitHub Pages
 .github/         Workflows, reusable actions, CODEOWNERS, Dependabot config
 electron-builder.yml   Packaging config: Windows NSIS installer, macOS DMGs + update zips, Linux AppImage + .deb
+electron-builder.mac-signed.yml   The same for Developer ID signed macOS builds (off, see docs/MAC_SIGNING.md)
 vite.config.ts         Renderer build config
 vitest.config.ts      Test runner config (separate root from vite.config.ts)
 tsconfig.base.json     Shared TypeScript options (strict); each folder has its own tsconfig.json
@@ -125,7 +126,9 @@ Owns:
   exists Windows is the source of truth: a disabled entry stays disabled and the stored setting
   follows it; with no entry the stored setting decides. Leftover entries for this exe under other
   names are removed. Only the packaged app writes an entry (an unpackaged run would point it at the
-  bare dev electron binary). macOS keeps plain `openAtLogin`. Electron has no login items on Linux,
+  bare dev electron binary). macOS uses plain `openAtLogin`, which passes no
+  arguments; `wasOpenedAtLogin` tells a login launch apart, and with the setting on it opens no window
+  either (`startedAtLogin()`). Electron has no login items on Linux,
   so there it writes an XDG autostart entry, `~/.config/autostart/meetmind.desktop` (under
   `$XDG_CONFIG_HOME` if set), whose `Exec=` runs the app with `--hidden`; an AppImage entry points
   at the AppImage file (`$APPIMAGE`), since the app itself runs from a temporary mount. An entry the
@@ -285,9 +288,7 @@ preview of notes still being written runs the Markdown through `remend` first.
 ### 3.4 Meeting detection and overlay (`electron/detection/`, `electron/overlay/`)
 
 The desktop app notices calls by itself, without the extension, the way Notion's and Granola's
-desktop apps do. It works on Windows and Linux; on macOS there is no backend yet, so the
-detector logs that and stays off, and Settings shows "Not available on macOS yet" instead of the
-switch. `detection/meeting-detector.ts` polls every 1.5 s through a per-OS backend with the same
+desktop apps do, on Windows, Linux and (as a beta) macOS. `detection/meeting-detector.ts` polls every 1.5 s through a per-OS backend with the same
 readers (`isAvailable`, `getLoadError`, `readMicUsers`, `listVisibleWindows`). On Windows that is
 two Win32 reads made through `koffi` FFI in `detection/win32.ts` (loaded lazily, so a load failure
 only disables detection):
@@ -324,9 +325,26 @@ On Linux, `detection/linux.ts` (no koffi):
   Both reads are asynchronous: each poll returns the previous refresh's result and starts the
   next, so the main process never waits on `pactl`, and the two-poll debounce absorbs the lag.
 
+On macOS, `detection/mac.ts` calls the system frameworks through `koffi` (loaded lazily):
+
+- **Who holds the mic**: Core Audio's process objects (macOS 14+): every process in
+  `kAudioHardwarePropertyProcessObjectList` whose `kAudioProcessPropertyIsRunningInput` is set, by its
+  bundle id. `macAppId()` folds helpers and beta channels onto one id per app
+  (`com.google.Chrome.helper` is `chrome`). WebKit's shared audio process counts as Safari, which
+  then still needs a Safari window with a meeting title. Needs no permission.
+- **Window titles**: `CGWindowListCopyWindowInfo`, with the owner's name mapped onto the same ids by
+  `macWindowApp()`. Titles need Screen & System Audio Recording, so they are read only when
+  `CGPreflightScreenCaptureAccess` says it is granted (which never prompts) and only while a
+  supported browser, Zoom or Teams is on the mic. Without it the Zoom and Teams apps are still
+  detected, browser meetings are not, and Settings › General says so, with a button to allow it
+  (`settings/MacBrowserMeetings.tsx`).
+
+The detector logs each new app on the mic once by bundle id, never a window title. The smoke test runs
+the real calls hundreds of times on CI's macOS runner; no real call has been tested on a Mac yet.
+
 The pure rules and state machine in `detection/meeting-rules.ts` (unit-tested) decide:
 
-- A browser (Chrome, Chromium, Edge, Brave, Firefox, Opera, Vivaldi, Arc) holding the mic counts as a
+- A browser (Chrome, Chromium, Edge, Brave, Firefox, Opera, Vivaldi, Arc, Safari) holding the mic counts as a
   meeting only if it showed a Google Meet, Zoom web or Teams web title in the last 2 minutes, so
   switching tabs mid-call keeps the meeting but voice search on another site never prompts.
 - The Zoom and Teams desktop apps holding the mic count on their own (on Linux, Zoom and the
@@ -474,10 +492,16 @@ with `audio: 'loopback'`:
 
 `capture:start` tells the capture page whether main can capture system audio itself
 (`requireSystemAudio`, from `canRecordSystemAudioWithFfmpeg()`): always on Windows, on Linux when
-`pactl info` reports a default output and the located FFmpeg lists the `pulse` input device,
-never on macOS. If the page then gets no system audio (the request is refused, or the stream
+`pactl info` reports a default output and the located FFmpeg lists the `pulse` input device. If the page then gets no system audio (the request is refused, or the stream
 has no audio track), it fails, so main falls back to 4.2; otherwise it records the microphone
 alone and main shows a warning (`recording:warning`).
+
+On macOS `startMacCapture()` in `main.ts` works through `macCaptureAttempts()`
+(`electron/audio/mac-capture.ts`): the configured source, then the other automatic one (`screen` or
+`frame`), then the microphone alone (`microphoneOnly`) with the warning. Each attempt gets a new
+capture window, so a crashed or hung one is replaced too, and only the first waits 60 s for
+permission prompts (15 s after that). The system picker is used only when it is the configured
+source. A source that worked in place of the configured one is tried first until the app restarts.
 
 On Linux the page asks for system audio with `autoGainControl: false` (`renderer/lib/systemAudio.ts`,
 also used by "Test system audio"). The loopback there is a PulseAudio monitor, and Chromium's gain
@@ -505,9 +529,9 @@ Linux build has it. On Windows it is a DirectShow (`dshow`) / WASAPI capture:
   the two input streams; `parseDeviceList`, `detectDshowLoopback`, `detectMicrophone` handle
   device enumeration and classification.
 
-macOS has no fallback (ffmpeg's `avfoundation` can't capture system audio without a virtual
-device, and the renderer already covers the mic-only case): a failed start ends with an error
-pointing at the Privacy & Security permissions.
+macOS has no FFmpeg fallback (`avfoundation` can't capture system audio without a virtual device): it
+tries other capture sources instead (4.1), and if those fail too, the start ends with an error pointing
+at the Privacy & Security permissions.
 
 ### 4.3 FFmpeg resolution
 
@@ -1109,9 +1133,10 @@ offers Download / Restart to Update.
 macOS builds are ad-hoc signed (no Apple Developer ID yet), and Squirrel.Mac won't install an
 update into an app without a stable signature. So on macOS `CAN_SELF_UPDATE` is false (exposed
 as `canSelfUpdate` in the state): the app still checks `latest-mac.yml`, but "Download" opens
-the GitHub release page instead of downloading, and the UI says "Download from GitHub". Once
-mac builds are Developer ID signed and notarized, changing `canSelfUpdate()` in
-`update-policy.ts` enables in-app updates there too. On Linux only the AppImage replaces itself
+the GitHub release page instead of downloading, and the UI says "Download from GitHub". Builds
+made with `electron-builder.mac-signed.yml` (Developer ID, hardened runtime, notarized; off until there
+is an Apple account, see `docs/MAC_SIGNING.md`) carry `macSigned: true` in their packaged
+`package.json`, which turns `canSelfUpdate()` on. On Linux only the AppImage replaces itself
 (`$APPIMAGE` is set when one runs); a `.deb` install checks `latest-linux.yml` the same way and
 links to the new package, and Settings › General explains that instead of showing the
 auto-install switch.
@@ -1189,7 +1214,7 @@ From `package.json` (pnpm, Node 22.12+, Windows, macOS or Linux).
 | `fluent-ffmpeg` | ^2.1.3 | ffmpeg process control (audio capture and conversion) |
 | `google-auth-library` | ^11.3.4 | Google OAuth2 for Calendar sign-in and the service-account token for Speech-to-Text v2 |
 | `ical.js` | ^2.2.1 | Parses ICS calendar feeds (time zones, recurrence expansion) |
-| `koffi` | ^3.3.3 | FFI to `user32`/`kernel32`/`advapi32` for meeting detection (mic users, window titles) on Windows, and to CoreGraphics for the macOS screen-capture permission check (not used on Linux, whose package leaves its binaries out); prebuilt binaries from its `@koromix/koffi-<os>-<cpu>` optional dependencies (each package ships only its own OS's, via `electron-builder.yml` `files`), so its install script stays disabled in `allowBuilds` |
+| `koffi` | ^3.3.3 | FFI to `user32`/`kernel32`/`advapi32` for meeting detection (mic users, window titles) on Windows, and to CoreGraphics, Core Audio and Core Foundation on macOS (meeting detection and the screen-capture permission check; not used on Linux, whose package leaves its binaries out); prebuilt binaries from its `@koromix/koffi-<os>-<cpu>` optional dependencies (each package ships only its own OS's, via `electron-builder.yml` `files`), so its install script stays disabled in `allowBuilds` |
 | `lucide-react` | ^1.48.0 | Renderer icon set |
 | `react-markdown` | ^10.1.0 | Notes/transcript Markdown rendering (in-app and PDF) |
 | `remark-gfm` | ^4.0.1 | GitHub-flavored Markdown extensions (tables, task lists) for `react-markdown` |
@@ -1240,7 +1265,7 @@ published less than 24 hours ago (Dependabot has its own separate 7-day cooldown
 | `assets/icons/` | Source SVG/PNG icon plus every generated resolution (16 through 1024px; the 1024px `icon.png` is what electron-builder turns into the macOS `.icns`), the Windows `.ico`, and the macOS menu-bar `trayTemplate.png`/`@2x` (from `tray-template.svg`), regenerated by `pnpm run generate-icons` (`scripts/generate-icons.ts`, via `sharp` + `png-to-ico`); also holds third-party service icons (Google Calendar, Google Meet, Notion) used in the UI, and an `icons/services` subfolder |
 | `assets/ffmpeg/` | Empty at rest (only a `README.md`); FFmpeg binaries are never committed (over GitHub's 100 MB limit and actively rejected by CI's repo-hygiene check). Windows: `ffmpeg.exe`/`ffprobe.exe` at the root, placed manually or by `release.yml`. macOS: `mac-arm64/` and `mac-x64/`; Linux: `linux-x64/`; both filled by `scripts/fetch-ffmpeg.ts` |
 | `assets/installer.nsh` | Custom NSIS installer script logic (referenced by `electron-builder.yml`'s `nsis.include`) |
-| `assets/entitlements.mac.plist` | macOS entitlements (JIT, library validation, audio input), applied once the hardened runtime is turned on with Developer ID signing |
+| `assets/entitlements.mac.plist` | macOS entitlements (JIT, library validation, audio input), applied under the hardened runtime: Developer ID builds, and the second smoke test of `mac-build` in CI |
 | `renderer/assets/fonts/` and `extension/fonts/` | `DMSans-Variable.woff2` (OFL licensed, see accompanying `OFL.txt`), used identically in the app UI and the injected extension overlay so both match the design system in `DESIGN.md` |
 | `docs/brand/` | Wordmark images (light/dark) used in `README.md` |
 | `docs/screenshots/` | App screenshots (light/dark) used in `README.md` |
@@ -1259,13 +1284,13 @@ published less than 24 hours ago (Dependabot has its own separate 7-day cooldown
   origin header (in practice, only the extension's own runtime does this reliably) is trusted;
   this is an accepted tradeoff for a purely local, single-user bridge.
 - **Meeting detection** (Windows and Linux) reads only local state (the apps recording from a
-  microphone, through the audio-session API and the mic consent registry on Windows or PulseAudio
-  on Linux, and visible window titles);
+  microphone, through the audio-session API and the mic consent registry on Windows PulseAudio
+  on Linux or Core Audio on macOS, and visible window titles);
   nothing it reads leaves the machine or is stored beyond the detected meeting's title.
 - **macOS code signing**: builds are ad-hoc signed only (`identity: "-"`, no hardened runtime,
   not notarized), so Gatekeeper asks the user to approve the app once (Privacy & Security →
   Open Anyway), privacy permissions don't survive updates, and the app never replaces itself
-  (see section 9). The runtime FFmpeg download is installed into `userData`, outside the app
+  (see section 9). `docs/MAC_SIGNING.md` describes how to turn on Developer ID signing. The runtime FFmpeg download is installed into `userData`, outside the app
   bundle, and is SHA-256 checked against pins in the source.
   The overlay window runs sandboxed with its own minimal preload, denies navigation and new
   windows, and can only start or stop a recording through main.
@@ -1378,7 +1403,8 @@ All workflows share `.github/actions/setup` (pnpm from the `packageManager` fiel
   `windows-build` on `windows-latest` (tests, fetch the pinned FFmpeg, `build:dir`, `--smoke`);
   `mac-build` on `macos-latest` (tests, fetch the pinned arm64 FFmpeg, `build:mac:dir`,
   `codesign --verify`, Info.plist privacy keys, `--smoke`, and the zipped `.app` uploaded as a
-  7-day artifact for testers); `linux-build` on `ubuntu-latest` (tests, fetch the pinned Linux
+  7-day artifact for testers, then re-signed with the hardened runtime and smoke-tested again, as
+  Developer ID builds need it); `linux-build` on `ubuntu-latest` (tests, fetch the pinned Linux
   FFmpeg, `build:linux`, checks the bundled FFmpeg, `latest-linux.yml` and the `.deb`'s desktop
   entry, then lifts Ubuntu 24.04's AppArmor user-namespace restriction for the unpacked app's
   sandbox, starts Xvfb and a PulseAudio server with a null output, runs `--smoke` and the end-to-end test (section 17; its
@@ -1408,8 +1434,10 @@ All workflows share `.github/actions/setup` (pnpm from the `packageManager` fiel
   (`scripts/fetch-ffmpeg.ts`), then smoke-tests the unpacked app. The `build-mac`
   job (`macos-latest`, same read-only/no-cache rules) fetches the pinned macOS FFmpeg for arm64
   and x64, runs `pnpm run build:mac`, verifies both apps' signatures and bundled FFmpeg and that
-  `latest-mac.yml` lists both update zips, and smoke-tests the arm64 app; signing secrets would
-  go in a protected environment on this job once there is a Developer ID. The `build-linux` job
+  `latest-mac.yml` lists both update zips, and smoke-tests the arm64 app. With the repository variable
+  `MAC_SIGNING` set to `true` it signs and notarizes instead: the job then runs in the protected
+  `mac-signing` environment, only its packaging step sees the secrets, a missing one fails the build,
+  and `codesign`, `stapler` and `spctl` check the result (`docs/MAC_SIGNING.md`). The `build-linux` job
   (`ubuntu-latest`, same rules) fetches the pinned Linux FFmpeg, runs `pnpm run build:linux`,
   checks that `latest-linux.yml` lists the AppImage, and smoke-tests the unpacked app the way
   `ci.yml` does. An `attest` job, the
@@ -1471,16 +1499,16 @@ Current coverage is pure logic only:
 | `tests/pdf-export.test.ts` | PDF file naming (`electron/services/pdf-export.ts`) |
 | `tests/meetingFilters.test.ts` | Meetings filters and sorting (`renderer/lib/meetingFilters.ts`) |
 | `tests/meetingSearch.test.ts` | Meeting search: stemming, concept map, typos, prefixes, phrases, ranking and snippets (`renderer/lib/meetingSearch.ts`) |
-| `tests/meetingDetection.test.ts` | Meeting-detection rules: consent-key parsing, merging the two mic sources, meeting window titles (and Google Meet links rebuilt from a meeting code), Linux app ids and title-based app names, and the detect/end/dismiss state machine (`electron/detection/meeting-rules.ts`) |
-| `tests/autoLaunch.test.ts` | Launch at login on Windows, macOS and Linux: reading the state from `launchItems`, `--hidden`, respecting an entry disabled in Task Manager, removing leftover entries, dev mode, and the Linux XDG autostart entry (AppImage path, quoting, entries disabled in the desktop's settings) (`electron/services/auto-launch.ts`) |
+| `tests/meetingDetection.test.ts` | Meeting-detection rules: consent-key parsing, merging the two mic sources, meeting window titles (and Google Meet links rebuilt from a meeting code), Linux and macOS app ids, title-based app names, Safari and browsers without readable titles, and the detect/end/dismiss state machine (`electron/detection/meeting-rules.ts`) |
+| `tests/autoLaunch.test.ts` | Launch at login on Windows, macOS and Linux: reading the state from `launchItems`, `--hidden`, macOS's `wasOpenedAtLogin`, respecting an entry disabled in Task Manager, removing leftover entries, dev mode, and the Linux XDG autostart entry (AppImage path, quoting, entries disabled in the desktop's settings) (`electron/services/auto-launch.ts`) |
 | `tests/pulseParse.test.ts` | `pactl` output parsing (server and defaults, sources, recording streams), picking the monitor and microphone, and the PulseAudio FFmpeg arguments (`electron/audio/pulse-parse.ts`, `electron/audio/mixer.ts`) |
 | `tests/updatePolicy.test.ts` | Update rules: check scheduling and retries, which installs can update themselves (`canSelfUpdate`), auto-install, idle detection and hidden relaunch (`electron/services/update-policy.ts`) |
 | `tests/settingsForm.test.ts` | Settings dirty checks and saving only the changed fields (`renderer/lib/settingsForm.ts`) |
 | `tests/notesPreview.test.ts` | Live notes preview: partial Markdown and JSON (`buildNotesPreview` in `electron/services/notes-normalize.ts`) and the throttled `onPreview` snapshots of `generateNotes`, including a fallback |
 | `tests/meetingTitle.test.ts` | Which source titles name the meeting, how one replaces the LLM's title and prompts it, and how a recording's link, title and platform are filled from the detected meeting (`electron/services/meeting-title.ts`, `buildUserPrompt`) |
 | `tests/ffmpeg-path.test.ts` | FFmpeg binary names and lookup order per OS/arch (`electron/audio/ffmpeg-path.ts`) and the per-OS silent-recording hints (`electron/audio/audio-hints.ts`) |
-| `tests/macSupport.test.ts` | macOS capture strategies (`electron/audio/mac-capture.ts`), "Test system audio" verdicts (`renderer/lib/audioTest.ts`), and the shape of every pinned FFmpeg download and how each archive is unpacked (`electron/audio/ffmpeg-sources.ts`, `ffmpeg-fetch.ts`) |
-| `tests/macPermissions.test.tsx` | Server-renders the macOS Permissions card (`renderer/components/settings/MacPermissions.tsx`), which can't be seen in the Windows dev app |
+| `tests/macSupport.test.ts` | macOS capture strategies and the order a recording tries them in (`electron/audio/mac-capture.ts`), "Test system audio" verdicts (`renderer/lib/audioTest.ts`), and the shape of every pinned FFmpeg download and how each archive is unpacked (`electron/audio/ffmpeg-sources.ts`, `ffmpeg-fetch.ts`) |
+| `tests/macPermissions.test.tsx` | Server-renders the macOS Permissions card (`renderer/components/settings/MacPermissions.tsx`) and the browser-meetings row (`MacBrowserMeetings.tsx`), which can't be seen in the Windows dev app |
 | `tests/mainWindowLifecycle.test.ts` | Main window lifecycle (`electron/window/main-window-lifecycle.ts`): created on demand, retired in the tray (kept with unsaved edits), reload → new window → give up, the repair limit, stale events, and the health-check verdict and blank-capture test |
 | `tests/notesSanitize.test.ts` | Type guards for notes and transcripts (`electron/services/notes-sanitize.ts`), and that wrongly typed notes render as the notes page and as Markdown |
 | `tests/systemAudio.test.ts` | How system audio is requested per OS (`renderer/lib/systemAudio.ts`) |
@@ -1534,8 +1562,8 @@ Intel builds in January 2027.
 Structural limitations, by design rather than oversight:
 
 - **macOS is a beta.** It needs macOS 14.2+, is ad-hoc signed (Gatekeeper approval once,
-  permissions lost on every update, no in-app update install), has no FFmpeg capture fallback,
-  and has no meeting detection yet. Electron's macOS system-audio loopback is new, which is why
+  permissions lost on every update, no in-app update install) and has no FFmpeg capture fallback.
+  Meeting detection is new there and untested in real calls (see `docs/KNOWN_ISSUES.md`). Electron's macOS system-audio loopback is new, which is why
   the capture strategy is configurable and testable in Settings.
 - **Linux is a beta.** x64 only (AppImage and `.deb`). Only the AppImage updates itself, and only
   the `.deb` registers `meetmind://` links without extra desktop integration. System audio needs

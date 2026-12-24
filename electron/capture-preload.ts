@@ -13,7 +13,8 @@ const meetmindCapture = {
   platform: process.platform,
   // The page loaded and is listening for onStart.
   ready:   () => ipcRenderer.send('capture:ready'),
-  // options: { requireSystemAudio }: fail rather than record the mic alone (main can fall back).
+  // options: { requireSystemAudio }: fail rather than record the mic alone (main can fall back);
+  // { microphoneOnly }: don't ask for system audio.
   onStart: (callback) => subscribe<CaptureStartOptions | undefined>('capture:start', (options) => callback(options || {})),
   onStop:  (callback) => subscribe('capture:stop', () => callback()),
   onSetPaused: (callback) => subscribe<boolean>('capture:set-paused', callback),

@@ -6,6 +6,7 @@
 // Otherwise downloading and installing wait for the user (Settings, the top-bar pill, the tray).
 
 import fs from 'fs';
+import path from 'path';
 import { autoUpdater } from 'electron-updater';
 import { app, shell, powerMonitor } from 'electron';
 import type {
@@ -30,13 +31,22 @@ const IDLE_POLLS_BEFORE_INSTALL = 2;      // idle on two polls in a row (1-2 min
 const RELEASES_URL = 'https://github.com/aslahtp/meetmind/releases';
 const HIDDEN_RELAUNCH_KEY = 'updateRelaunchHiddenAt';
 
-// macOS builds are ad-hoc signed, and Squirrel.Mac refuses to install an update into an app
-// without a stable signature. Until there is a Developer ID, the Mac app only checks
-// latest-mac.yml and sends the user to the release page to download the new DMG (change
-// canSelfUpdate in update-policy.ts once mac builds are Developer ID signed and notarized). On
-// Linux only the AppImage replaces itself; a .deb install checks latest-linux.yml the same way
+// Squirrel.Mac refuses to install an update into an app without a stable signature. Ad-hoc signed
+// macOS builds therefore only check latest-mac.yml and send the user to the release page for the new
+// DMG; builds signed with a Developer ID carry `macSigned` in their package.json
+// (electron-builder.mac-signed.yml) and update themselves. On Linux only the AppImage replaces itself; a .deb install checks latest-linux.yml the same way
 // and links to the new .deb.
-const CAN_SELF_UPDATE = canSelfUpdate(process.platform, process.env);
+const CAN_SELF_UPDATE = canSelfUpdate(process.platform, process.env, { macSigned: isMacSigned() });
+
+function isMacSigned(): boolean {
+  if (process.platform !== 'darwin' || !app.isPackaged) return false;
+  try {
+    return JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8')).macSigned === true;
+  } catch (err) {
+    logger.warn('AutoUpdater: could not read package.json', { error: messageOf(err) });
+    return false;
+  }
+}
 
 let currentStatus: UpdaterStatus = 'idle';
 let updateInfo: UpdateInfo | null = null;

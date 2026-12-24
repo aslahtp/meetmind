@@ -1,0 +1,20 @@
+# macOS builds signed with an Apple Developer ID and notarized (`pnpm run build:mac:signed`). Used by
+# release.yml once the repository variable MAC_SIGNING is "true"; until then electron-builder.yml
+# builds the ad-hoc signed apps. Setup steps: docs/MAC_SIGNING.md.
+#
+# Needs CSC_LINK and CSC_KEY_PASSWORD (the certificate), and APPLE_API_KEY (path to the .p8 file),
+# APPLE_API_KEY_ID and APPLE_API_ISSUER (notarization) in the environment. electron-builder only
+# warns when the notarization ones are missing, so release.yml checks them and the result.
+extends: electron-builder.yml
+
+mac:
+  # Empty: use the Developer ID Application certificate in CSC_LINK, instead of "-" (ad-hoc).
+  identity: ""
+  # Fail rather than ship an unsigned app.
+  forceCodeSigning: true
+  hardenedRuntime: true
+  notarize: true
+
+# Read by electron/services/updater.ts: only a signed app can update itself.
+extraMetadata:
+  macSigned: true
