@@ -97,6 +97,13 @@ function registerBackupIpc({ service, automatic, jobs, getWindow, saveFolder, sa
     return openArchive(filePaths[0]);
   });
 
+  handle('backup:open-auto', async (id) => {
+    if (jobs.isRunning()) return { success: false, error: 'Another backup or restore is still running.' };
+    if (!(await automatic.list()).some((backup) => backup.id === id)) return { success: false, error: 'That backup is no longer there.' };
+    await closeOpened();
+    return openArchive(automatic.file(id));
+  });
+
   handle('backup:unlock', async (password) => {
     if (!opened || opened.archive) return { success: false, error: 'Choose the backup again.' };
     return openArchive(opened.file, String(password ?? ''));
@@ -105,7 +112,16 @@ function registerBackupIpc({ service, automatic, jobs, getWindow, saveFolder, sa
   handle('backup:restore', (options) => {
     const archive = opened?.archive;
     if (!archive) return { success: false, error: 'Choose the backup again.' };
-    return jobs.run('restore', (options_) => service.restore(archive, { settings: options?.settings === true }, options_));
+    const ids = Array.isArray(options?.ids) ? options.ids.filter((id) => typeof id === 'string') : [];
+    return jobs.run('restore', async (options_) => {
+      try {
+        await automatic.beforeRestore(options_.signal);
+      } catch (err) {
+        if (options_.signal.aborted) throw err;
+        throw new Error(`Nothing was restored, because what you have now couldn’t be backed up first. ${errorMessage(err)}`);
+      }
+      return service.restore(archive, { ids, settings: options?.settings === true }, options_);
+    });
   });
 
   handle('backup:cancel', () => { jobs.cancel(); });

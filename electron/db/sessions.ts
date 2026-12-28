@@ -129,7 +129,7 @@ async function initialize({ recover }: { recover?: (problem: DatabaseProblem) =>
   if (!cols.includes('pauses')) database.run('ALTER TABLE sessions ADD COLUMN pauses TEXT');
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_started_at ON sessions(started_at DESC)`);
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status)`);
-  for (const session of recovered) insertSession(database, session);
+  for (const session of recovered) putRow(database, toRow(session));
   db = database;
   persist();
 
@@ -178,31 +178,48 @@ function updateSession(id: string, updates: SessionUpdate) {
   persist();
 }
 
-/** Writes a whole meeting, as it is in a backup. */
-function insertSession(d: SqlDatabase, s: Session) {
+type Row = Record<string, SqlValue>;
+
+function toRow(s: Session): Row {
   const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
-  const row: Record<string, SqlValue> = {
+  return {
     id: s.id, title: s.title, meeting_title: s.meeting_title, meeting_url: s.meeting_url, meeting_platform: s.meeting_platform,
     started_at: s.started_at, ended_at: s.ended_at, duration_seconds: s.duration_seconds, audio_path: s.audio_path,
     transcript: json(s.transcript), notes: json(s.notes), notion_page_url: s.notion_page_url, status: s.status,
     last_error: s.last_error, audio_deleted_at: s.audio_deleted_at, source: s.source,
     calendar_event: json(s.calendar_event), pauses: s.pauses.length ? json(s.pauses) : null,
   };
+}
+
+/** Writes a whole meeting, in the place of the one with its id if there is one. */
+function putRow(d: SqlDatabase, row: Row) {
   const columns = Object.keys(row);
-  d.run(`INSERT INTO sessions (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, Object.values(row));
+  d.run(`INSERT OR REPLACE INTO sessions (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, Object.values(row));
+}
+
+/** Every column as it is stored, or null when there is no such meeting. */
+function rawRow(d: SqlDatabase, id: string): Row | null {
+  const stmt = d.prepare('SELECT * FROM sessions WHERE id = ?');
+  stmt.bind([id]);
+  const row = stmt.step() ? stmt.getAsObject() as Row : null;
+  stmt.free();
+  return row;
 }
 
 /**
- * Adds restored meetings in one step; any already here are left as they are. Throws, with nothing
- * added, when they can't be saved.
+ * Adds restored meetings and replaces others in one step. One to add that is already here, or to
+ * replace that isn't, is left out. Throws, with nothing changed, when they can't be saved.
  */
-function importSessions(sessions: Session[]) {
+function importSessions(added: Session[], replaced: Session[] = []) {
   const d = ensureDb();
-  const before = new Set(listSessions().map((s) => s.id));
-  const added = sessions.filter((s) => !before.has(s.id));
+  const changes = [
+    ...added.map((session) => ({ session, before: rawRow(d, session.id) })).filter(({ before }) => !before),
+    ...replaced.map((session) => ({ session, before: rawRow(d, session.id) })).filter(({ before }) => before),
+  ];
   d.run('BEGIN');
   try {
-    for (const s of added) insertSession(d, s);
+    // Columns a backup doesn't know, such as created_at, keep their value.
+    for (const { session, before } of changes) putRow(d, { ...before, ...toRow(session) });
     d.run('COMMIT');
   } catch (err) {
     d.run('ROLLBACK');
@@ -211,7 +228,10 @@ function importSessions(sessions: Session[]) {
   // The file is replaced whole or not at all, so only memory has to be put back.
   const failure = persist();
   if (!failure) return;
-  for (const s of added) d.run('DELETE FROM sessions WHERE id = ?', [s.id]);
+  for (const { session, before } of changes) {
+    if (before) putRow(d, before);
+    else d.run('DELETE FROM sessions WHERE id = ?', [session.id]);
+  }
   persist();
   throw failure;
 }

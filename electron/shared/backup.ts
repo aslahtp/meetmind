@@ -16,16 +16,34 @@ export interface BackupOptions {
   password?: string;
 }
 
-/** What restoring a backup on this computer would do. */
+/** A part of a meeting that restoring replaces. `details`: its pauses or calendar event. */
+export type MeetingPart = 'title' | 'notes' | 'transcript' | 'details';
+
+/** A meeting in a backup, for picking which ones to restore. */
+export interface BackupMeeting {
+  id: string;
+  title: string;
+  startedAt: string | null;
+  /** Size of its audio in the backup; 0 when there is none. */
+  audioBytes: number;
+}
+
+export interface RestoreOptions {
+  /** The meetings to add or replace, by id. */
+  ids: string[];
+  settings: boolean;
+}
+
+/** What a backup holds that this computer doesn't. */
 export interface BackupPreview {
   /** ISO time the backup was made. */
   createdAt: string;
   appVersion: string;
   meetings: number;
-  /** Meetings that aren't on this computer, and the audio that comes with them. */
-  newMeetings: number;
-  audioFiles: number;
-  audioBytes: number;
+  /** Meetings that aren't on this computer, newest first. */
+  missing: BackupMeeting[];
+  /** Meetings that are here too, but not the same. Newest first. */
+  changed: Array<BackupMeeting & { differs: MeetingPart[] }>;
   hasSettings: boolean;
   hasKeys: boolean;
   /** Meetings already on this computer. */
@@ -39,6 +57,8 @@ export type OpenedBackup = { name: string } & ({ needsPassword: true } | { needs
 
 export interface RestoreResult {
   added: number;
+  /** Meetings that were here and now have the backup's title, notes and transcript. */
+  replaced: number;
   audioFiles: number;
   settings: boolean;
   /** Keys and calendar lists filled in. */

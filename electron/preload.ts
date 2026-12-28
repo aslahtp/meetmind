@@ -180,6 +180,7 @@ const meetmind = {
     reveal: () => ipcRenderer.invoke('backup:reveal'),
     choose: () => ipcRenderer.invoke('backup:choose'),
     unlock: (password) => ipcRenderer.invoke('backup:unlock', password),
+    openAuto: (id) => ipcRenderer.invoke('backup:open-auto', id),
     restore: (options) => ipcRenderer.invoke('backup:restore', options),
     cancel: () => ipcRenderer.invoke('backup:cancel'),
     close: () => ipcRenderer.invoke('backup:close'),

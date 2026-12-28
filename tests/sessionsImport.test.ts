@@ -30,13 +30,20 @@ it('adds restored meetings whole and keeps the ones here', () => {
   expect(db.getSession('mine')?.title).toBe('Mine');
 });
 
-it('takes the meetings out again when the file can’t be written', () => {
+it('replaces a meeting in place, and leaves out one that isn’t here', () => {
+  db.importSessions([], [{ ...restored, title: 'Older version' }, { ...restored, id: 'gone' }]);
+  expect(db.getSession('old-1')).toEqual({ ...restored, title: 'Older version' });
+  expect(db.getSession('gone')).toBeNull();
+});
+
+it('puts everything back when the file can’t be written', () => {
   const write = vi.spyOn(fs, 'writeFileSync').mockImplementationOnce(() => { throw new Error('disk full'); });
   try {
-    expect(() => db.importSessions([{ ...restored, id: 'old-2' }])).toThrow('disk full');
+    expect(() => db.importSessions([{ ...restored, id: 'old-2' }], [{ ...restored, title: 'Never saved', notes: null }])).toThrow('disk full');
   } finally {
     write.mockRestore();
   }
   expect(db.getSession('old-2')).toBeNull();
+  expect(db.getSession('old-1')).toEqual({ ...restored, title: 'Older version' });
   expect(db.getSessionCount()).toBe(2);
 });

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import yazl from 'yazl';
 import { createBackupService } from '../electron/services/backup';
-import { backupFileName, parseAudioName, pickSettings, planSettings, readManifest, readMeetings } from '../electron/services/backup-format';
+import { backupFileName, compareMeetings, parseAudioName, pickSettings, planSettings, readManifest, readMeetings } from '../electron/services/backup-format';
 import { CHUNK_BYTES } from '../electron/services/backup-crypto';
 import type { Config, RestoreResult, Session } from '../electron/shared';
 
@@ -32,12 +32,12 @@ interface TestComputer {
   dir: string;
   meetings: Session[];
   config: Record<string, unknown>;
-  importSessions: Mock<(added: Session[]) => void>;
+  importSessions: Mock<(added: Session[], replaced?: Session[]) => void>;
   apply: Mock<(updates: Record<string, unknown>) => void>;
   audio: (id: string, data: Buffer | string, ext?: string) => void;
   files: () => string[];
   service: ReturnType<typeof createBackupService>;
-  restoreFrom: (file: string, password?: string, withSettings?: boolean) => Promise<RestoreResult>;
+  restoreFrom: (file: string, password?: string, withSettings?: boolean, ids?: string[]) => Promise<RestoreResult>;
 }
 
 /** A computer with its own meetings, settings and recordings folder. */
@@ -48,14 +48,16 @@ function computer(name: string, meetings: Session[], config: Config = settings()
     dir,
     meetings: [...meetings],
     config: { ...config } as unknown as Record<string, unknown>,
-    importSessions: vi.fn((added: Session[]) => { pc.meetings.push(...added); }),
+    importSessions: vi.fn((added: Session[], replaced: Session[] = []) => {
+      pc.meetings = [...pc.meetings.map((m) => replaced.find((r) => r.id === m.id) ?? m), ...added];
+    }),
     apply: vi.fn((updates: Record<string, unknown>) => { Object.assign(pc.config, updates); }),
     audio: (id: string, data: Buffer | string, ext = '.wav') => fs.writeFileSync(path.join(dir, id + ext), data),
     files: () => fs.readdirSync(dir).sort(),
     service: createBackupService({
       getRecordingsDir: () => dir,
       appVersion: '4.25.0',
-      db: { listSessions: () => pc.meetings, importSessions: (added) => pc.importSessions(added) },
+      db: { listSessions: () => pc.meetings, importSessions: (...args) => pc.importSessions(...args) },
       config: {
         get: () => pc.config as unknown as Config,
         credentialKeys: CREDENTIALS,
@@ -64,10 +66,10 @@ function computer(name: string, meetings: Session[], config: Config = settings()
       },
       logger: { info() {}, warn() {} },
     }),
-    async restoreFrom(file: string, password?: string, withSettings = true) {
+    async restoreFrom(file: string, password?: string, withSettings = true, ids?: string[]) {
       const archive = await pc.service.open(file, password);
       try {
-        return await pc.service.restore(archive, { settings: withSettings });
+        return await pc.service.restore(archive, { ids: ids ?? pc.service.preview(archive).missing.map((m) => m.id), settings: withSettings });
       } finally {
         await archive.close();
       }
@@ -106,12 +108,12 @@ describe('backup and restore', () => {
     expect(await fresh.service.needsPassword(file())).toBe(!!password);
     const archive = await fresh.service.open(file(), password);
     expect(fresh.service.preview(archive)).toMatchObject({
-      meetings: 2, newMeetings: 2, audioFiles: 1, audioBytes: audio.length, hasSettings: true, hasKeys: !!password, localMeetings: 0,
+      meetings: 2, missing: [{ id: 'a', title: 'Meeting a', audioBytes: audio.length }, { id: 'b', audioBytes: 0 }], changed: [], hasSettings: true, hasKeys: !!password, localMeetings: 0,
     });
     await archive.close();
 
     const result = await fresh.restoreFrom(file(), password);
-    expect(result).toEqual({ added: 2, audioFiles: 1, settings: true, keys: password ? 3 : 0 });
+    expect(result).toEqual({ added: 2, replaced: 0, audioFiles: 1, settings: true, keys: password ? 3 : 0 });
     expect(fresh.meetings).toEqual([meeting('a', { pauses: [{ at: 5, seconds: 60 }], audio_path: path.join(fresh.dir, 'a.wav') }), meeting('b')]);
     expect(fs.readFileSync(path.join(fresh.dir, 'a.wav')).equals(audio)).toBe(true);
     expect(fresh.files()).toEqual(['a.wav']);
@@ -121,7 +123,7 @@ describe('backup and restore', () => {
 
     // Restoring again changes nothing.
     fresh.importSessions.mockClear();
-    expect(await fresh.restoreFrom(file(), password, false)).toEqual({ added: 0, audioFiles: 0, settings: false, keys: 0 });
+    expect(await fresh.restoreFrom(file(), password, false)).toEqual({ added: 0, replaced: 0, audioFiles: 0, settings: false, keys: 0 });
     expect(fresh.importSessions).not.toHaveBeenCalled();
   });
 
@@ -144,6 +146,27 @@ describe('backup and restore', () => {
     expect(pc.meetings.map((m) => m.title)).toEqual(['Edited here', 'Meeting b']);
     expect(pc.config).toMatchObject({ geminiApiKey: 'MINE', micDevice: 'Other mic', theme: 'dark' });
     expect(pc.apply.mock.calls[0][0]).not.toHaveProperty('notionToken');
+  });
+
+  it('adds and replaces only the chosen meetings, keeping their audio and Notion page', async () => {
+    const old = computer('old', ['a', 'b', 'c', 'd'].map((id) => meeting(id)));
+    old.audio('a', 'old sound');
+    await old.service.create(file(), { audio: true, settings: false });
+    const mine = { audio_path: '/mine/a.wav', notion_page_url: 'https://notion.so/a' };
+    const pc = computer('new', [
+      meeting('a', { ...mine, title: 'Edited', notes: { title: 'Bad notes' } as Session['notes'], status: 'error', last_error: 'x' }),
+      meeting('b', { transcript: [] }),
+    ]);
+    const archive = await pc.service.open(file());
+    const preview = pc.service.preview(archive);
+    await archive.close();
+    expect(preview.missing.map((m) => m.id)).toEqual(['c', 'd']);
+    expect(preview.changed.map(({ id, differs }) => [id, differs])).toEqual([['a', ['title', 'notes']], ['b', ['transcript']]]);
+
+    expect(await pc.restoreFrom(file(), undefined, false, ['a', 'd', 'unknown'])).toMatchObject({ added: 1, replaced: 1, audioFiles: 0 });
+    expect(pc.meetings).toEqual([meeting('a', mine), meeting('b', { transcript: [] }), meeting('d')]);
+    expect(pc.files()).toEqual([]);
+    expect(await pc.restoreFrom(file(), undefined, false, [])).toMatchObject({ added: 0, replaced: 0 });
   });
 
   it('refuses a wrong password, and a damaged or cut-off file, changing nothing', async () => {
@@ -254,7 +277,7 @@ describe('backup and restore', () => {
     const pc = computer('new', []);
     const archive = await pc.service.open(file());
     const cancel = new AbortController();
-    await expect(pc.service.restore(archive, { settings: true }, { signal: cancel.signal, onProgress: () => cancel.abort() })).rejects.toThrow('Cancelled.');
+    await expect(pc.service.restore(archive, { ids: ['a'], settings: true }, { signal: cancel.signal, onProgress: () => cancel.abort() })).rejects.toThrow('Cancelled.');
     await archive.close();
     expect(pc.meetings).toEqual([]);
     expect(pc.files()).toEqual([]);
@@ -269,6 +292,14 @@ describe('backup and restore', () => {
 });
 
 describe('backup rules', () => {
+  it('sees a real difference, not another order of fields or where the audio is', () => {
+    const saved = readMeetings([meeting('a', { notes: { title: 'T', summary: 'S' } as unknown as Session['notes'] })]);
+    const same = meeting('a', { notes: { summary: 'S', title: 'T' } as unknown as Session['notes'], audio_path: '/x.wav', notion_page_url: 'https://notion.so/x', duration_seconds: 5 });
+    expect(compareMeetings(saved, [same])).toEqual({ missing: [], changed: [] });
+    expect(compareMeetings(saved, [{ ...same, pauses: [{ at: 1, seconds: 2 }] }]).changed[0].differs).toEqual(['details']);
+    expect(compareMeetings(saved, []).missing).toEqual(saved);
+  });
+
   it('accepts only plain audio names', () => {
     expect(parseAudioName('audio/3f2a-1.wav')).toEqual({ id: '3f2a-1', ext: '.wav' });
     for (const name of ['audio/../x.wav', 'audio/a\\b.wav', 'audio/a.exe', 'a.wav', 'audio/.wav', 'xaudio/a.wav', 'audio/a b.wav']) {

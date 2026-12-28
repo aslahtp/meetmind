@@ -24,7 +24,7 @@ import type {
   CalendarSource,
   CalendarUpdatePatch,
 } from './calendar';
-import type { AutoBackupStatus, BackupInfo, BackupOptions, BackupProgress, OpenedBackup, RecoveryNotice, RestoreResult } from './backup';
+import type { AutoBackupStatus, BackupInfo, BackupOptions, BackupProgress, OpenedBackup, RecoveryNotice, RestoreOptions, RestoreResult } from './backup';
 import type { OverlayMode, OverlayState } from './overlay';
 import type { ListedModel, ProviderDescriptors, ProviderListModelsInput, ProviderTestInput } from './providers';
 import type {
@@ -263,7 +263,10 @@ export interface IpcInvokeMap {
   /** Asks for a file and opens it; `backup:close` lets go of it. */
   'backup:choose': Handler<[], BackupOutcome<OpenedBackup>>;
   'backup:unlock': Handler<[password: string], Outcome<OpenedBackup>>;
-  'backup:restore': Handler<[options: { settings: boolean }], BackupOutcome<RestoreResult>>;
+  /** Opens an automatic backup on this computer, by its id. */
+  'backup:open-auto': Handler<[id: string], BackupOutcome<OpenedBackup>>;
+  /** Backs up what is here first, as the way to undo it. */
+  'backup:restore': Handler<[options: RestoreOptions], BackupOutcome<RestoreResult>>;
   'backup:cancel': Handler<[], void>;
   'backup:close': Handler<[], void>;
   'backup:auto-status': Handler<[], AutoBackupStatus>;
@@ -547,6 +550,7 @@ export interface Meetmind {
     reveal: Invoke<'backup:reveal'>;
     choose: Invoke<'backup:choose'>;
     unlock: Invoke<'backup:unlock'>;
+    openAuto: Invoke<'backup:open-auto'>;
     restore: Invoke<'backup:restore'>;
     cancel: Invoke<'backup:cancel'>;
     close: Invoke<'backup:close'>;
