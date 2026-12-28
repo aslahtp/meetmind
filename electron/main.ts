@@ -7,7 +7,7 @@ import { Readable } from 'stream';
 import { appRoot } from './utils/paths';
 
 import {
-  getConfig, setConfig, setMultipleConfig, protectSavedKeys, getKeyStorageStatus, retryLockedKeys, setMacKeyEncryption,
+  store, getConfig, setConfig, setMultipleConfig, protectSavedKeys, getKeyStorageStatus, retryLockedKeys, setMacKeyEncryption,
   CREDENTIAL_KEYS, isCredentialLocked, BACKUP_PASSWORD_KEY, getAutoBackupPassword,
 } from './utils/config';
 import logger from './utils/logger';
@@ -38,6 +38,7 @@ import { createBackupService } from './services/backup';
 import { registerBackupIpc } from './services/backup-ipc';
 import { createBackupJobs } from './services/backup-jobs';
 import { createAutoBackup } from './services/auto-backup';
+import { recoverMeetings } from './db/recovery';
 import * as meetingDetector from './detection/meeting-detector';
 import { showOverlay, hideOverlay, destroyOverlay, recheckOverlay, setOverlayTheme, registerOverlayIpc } from './overlay/overlay-window';
 import { getPermissionStatus, requestPermission, openPermissionSettings } from './services/permissions';
@@ -1428,7 +1429,9 @@ function registerIpcHandlers() {
     processing: currentProcessing,
     notesPreview: currentNotesPreview,
     view: getViewState(),
+    recovery: store.get('recoveryNotice') ?? null,
   }));
+  ipc.handle('app:recovery-seen', () => { store.delete('recoveryNotice'); });
 
   // Errors from the renderer (render errors caught by a boundary, uncaught errors, unhandled
   // rejections) go to the log file; they used to be visible only in DevTools.
@@ -2363,7 +2366,26 @@ app.whenReady().then(async () => {
   }
 
   // Show UI as early as possible — defer heavy recovery work.
-  await db.initialize();
+  let recovered = false;
+  try {
+    await db.initialize({
+      recover: async (problem) => {
+        const { meetings, notice } = await recoverMeetings(problem, {
+          backups: autoBackup, openBackup: (file) => backupService.open(file), recordingsDir: getRecordingsDir(), logger,
+        });
+        // Saved, not just remembered: a start at login may show no window until much later.
+        if (notice) store.set('recoveryNotice', notice);
+        recovered = notice !== null;
+        return meetings;
+      },
+    });
+  } catch (err) {
+    // The file is there but can't be read, e.g. another program has it locked. It is left as it is.
+    logger.error('The meetings database could not be opened', { error: errorMessage(err) });
+    dialog.showErrorBox('MeetMind can’t open your meetings', `Your meetings file couldn’t be read, so MeetMind has to close. Restart your computer and try again.\n\n${errorMessage(err)}`);
+    app.quit();
+    return;
+  }
   db.markStaleRecordingSessionsAsError();
   registerIpcHandlers();
 
@@ -2516,8 +2538,9 @@ app.whenReady().then(async () => {
     })
     .finally(() => {
       // After crash recovery, so a recovered recording is judged by its meeting's date.
+      // Not after a recovery: until the user has had a look, nothing that could still help goes.
       try {
-        runRetentionCleanup('startup');
+        if (!recovered) runRetentionCleanup('startup');
       } catch (err) {
         logger.error('Recording cleanup failed', err);
       }

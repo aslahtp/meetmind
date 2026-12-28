@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { app, safeStorage } from 'electron';
 import Store from 'electron-store';
-import type { CalendarSyncMinutes, Config, KeyStorageStatus, LlmFallback, ProviderConfigFields, ThemeSetting } from '../shared';
+import type { CalendarSyncMinutes, Config, KeyStorageStatus, LlmFallback, ProviderConfigFields, RecoveryNotice, ThemeSetting } from '../shared';
 import { createSecretStore, type SecretCipher } from './secrets';
 import { DEFAULT_SYSTEM_PROMPT } from '../services/prompts';
 import { DEFAULT_LLM, DEFAULT_STT, sttRegistry, llmRegistry, providerConfigKeys, deprecatedModelMaps } from '../providers';
@@ -73,6 +73,8 @@ interface StoredConfig {
   autoBackupKeepDays?: number;
   autoBackupFolder?: string;
   autoBackupPassword?: string;
+  /** What to tell the user about a recovery at startup; deleted once they have seen it. */
+  recoveryNotice?: RecoveryNotice;
   // Kept by services/updater.ts.
   lastSeenVersion?: string;
   updateRelaunchHiddenAt?: number;

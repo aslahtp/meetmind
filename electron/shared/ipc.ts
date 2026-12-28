@@ -24,7 +24,7 @@ import type {
   CalendarSource,
   CalendarUpdatePatch,
 } from './calendar';
-import type { AutoBackupStatus, BackupInfo, BackupOptions, BackupProgress, OpenedBackup, RestoreResult } from './backup';
+import type { AutoBackupStatus, BackupInfo, BackupOptions, BackupProgress, OpenedBackup, RecoveryNotice, RestoreResult } from './backup';
 import type { OverlayMode, OverlayState } from './overlay';
 import type { ListedModel, ProviderDescriptors, ProviderListModelsInput, ProviderTestInput } from './providers';
 import type {
@@ -312,6 +312,8 @@ export interface IpcInvokeMap {
   'app:version': Handler<[], string>;
   /** What main is doing right now, for a window that was just created or reloaded. */
   'app:state': Handler<[], AppState>;
+  /** The user has read the recovery notice. */
+  'app:recovery-seen': Handler<[], void>;
   /** Deletes a meeting's audio only (the transcript and notes stay). */
   'session:delete-recording': Handler<[sessionId: string], Outcome<{ bytes: number }>>;
 
@@ -354,6 +356,8 @@ export interface AppState {
   processing: { sessionId: string; stage: ProcessingProgressStage; percent: number } | null;
   notesPreview: NotesPreview | null;
   view: ViewState | null;
+  /** Shown until the user closes it. */
+  recovery: RecoveryNotice | null;
 }
 
 /** A renderer error reported to the log (`renderer:error`). */
@@ -603,7 +607,7 @@ export interface Meetmind {
     install: Invoke<'updater:install'>;
     getStatus: Invoke<'updater:get-status'>;
   };
-  app: { getVersion: Invoke<'app:version'>; getState: Invoke<'app:state'> };
+  app: { getVersion: Invoke<'app:version'>; getState: Invoke<'app:state'>; recoverySeen: Invoke<'app:recovery-seen'> };
   /** Sends a renderer error to the log file. */
   reportError: (...args: IpcSendMap['renderer:error']) => void;
   ffmpeg: {

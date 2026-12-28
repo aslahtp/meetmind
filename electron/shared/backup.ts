@@ -81,3 +81,15 @@ export interface AutoBackupStatus {
     hasPassword: boolean;
   } | null;
 }
+
+/** What happened when the meetings file couldn't be used at startup (electron/db/recovery.ts). */
+export interface RecoveryNotice {
+  reason: 'missing' | 'empty' | 'damaged';
+  /** ISO time of the automatic backup the meetings came from; null when there was none. */
+  backupFrom: string | null;
+  meetings: number;
+  /** Recordings that had no meeting any more and were added back. */
+  recordings: number;
+  /** File name the unusable file was kept under, in the app's data folder. */
+  setAside: string | null;
+}

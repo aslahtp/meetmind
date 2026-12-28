@@ -275,6 +275,7 @@ const meetmind = {
     // { recording, processing, notesPreview, view }: what is going on in main right now, for a
     // window that was just created or reloaded.
     getState: () => ipcRenderer.invoke('app:state'),
+    recoverySeen: () => ipcRenderer.invoke('app:recovery-seen'),
   },
 
   // FFmpeg
