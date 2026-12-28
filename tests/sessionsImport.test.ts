@@ -23,12 +23,11 @@ const restored: Session = {
   source: null, calendar_event: null, pauses: [{ at: 4, seconds: 60 }],
 };
 
-it('adds restored meetings whole, keeps the ones here, and saves a safety copy', () => {
+it('adds restored meetings whole and keeps the ones here', () => {
   db.createSession({ id: 'mine', title: 'Mine' } as Parameters<typeof db.createSession>[0]);
   db.importSessions([restored, { ...restored, id: 'mine', title: 'From the backup' }]);
   expect(db.getSession('old-1')).toEqual(restored);
   expect(db.getSession('mine')?.title).toBe('Mine');
-  expect(fs.existsSync(path.join(dir.path, 'meetmind-before-restore.db'))).toBe(true);
 });
 
 it('takes the meetings out again when the file can’t be written', () => {

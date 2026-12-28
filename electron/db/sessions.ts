@@ -4,10 +4,12 @@ import { app } from 'electron';
 import type initSqlJs from 'sql.js';
 import type { NewSession, Notes, Session, SessionUpdate } from '../shared';
 import logger from '../utils/logger';
+import { writeFileAtomic } from '../utils/atomic-file';
 import { errorMessage } from '../utils/errors';
 import { sanitizePauses } from '../services/transcript-pauses';
 import { sanitizeCalendarEvent } from '../calendar/event-context';
 import { sanitizeNotes, sanitizeTranscript } from '../services/notes-sanitize';
+import { openDatabase } from './open-database';
 
 type SqlDatabase = initSqlJs.Database;
 type SqlValue = initSqlJs.SqlValue;
@@ -41,9 +43,7 @@ function persist(): Error | null {
   let failure: Error | null = null;
   revision += 1;
   try {
-    const data = db.export();
-    const buf = Buffer.from(data);
-    fs.writeFileSync(getDbPath(), buf);
+    writeFileAtomic(getDbPath(), db.export());
   } catch (err) {
     failure = err instanceof Error ? err : new Error(errorMessage(err));
     logger.error('Failed to persist database', { error: errorMessage(err) });
@@ -58,15 +58,43 @@ function persist(): Error | null {
   return failure;
 }
 
-async function initialize() {
+/** Why the meetings file couldn't be used at startup. */
+interface DatabaseProblem {
+  reason: 'missing' | 'empty' | 'damaged';
+  /** Where the unusable file was moved to; null when there was none. */
+  setAside: string | null;
+}
+
+/**
+ * Reads the database file, or null when there is none. An unusable one is moved aside, never
+ * deleted. Throws when the file exists but can't be read, which says nothing about its contents.
+ */
+function readDatabase(SQL: initSqlJs.SqlJsStatic, dbPath: string): { database: SqlDatabase | null; problem: DatabaseProblem | null } {
+  if (!fs.existsSync(dbPath)) return { database: null, problem: { reason: 'missing', setAside: null } };
+  const opened = openDatabase(SQL, fs.readFileSync(dbPath));
+  if ('database' in opened) return { database: opened.database, problem: null };
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const setAside = path.join(path.dirname(dbPath), `meetmind-damaged-${stamp}.db`);
+  fs.renameSync(dbPath, setAside);
+  logger.error('The meetings database is unusable and was set aside', { reason: opened.damage, detail: opened.detail, setAside });
+  return { database: null, problem: { reason: opened.damage, setAside } };
+}
+
+/**
+ * Opens the database, creating it when there is none. When the file is missing or unusable,
+ * `recover` is asked for the meetings to start with; nothing is written before it answers, so a
+ * crash in between asks again next time. Resolves to the problem, or null when all was well.
+ */
+async function initialize({ recover }: { recover?: (problem: DatabaseProblem) => Promise<Session[]> } = {}): Promise<DatabaseProblem | null> {
   const initSql: typeof initSqlJs = require('sql.js');
   const SQL = await initSql();
   const dbPath = getDbPath();
 
   logger.info('Initializing SQLite database', { dbPath });
 
-  const database = fs.existsSync(dbPath) ? new SQL.Database(fs.readFileSync(dbPath)) : new SQL.Database();
-  db = database;
+  const { database: existing, problem } = readDatabase(SQL, dbPath);
+  const database = existing ?? new SQL.Database();
+  const recovered = problem && recover ? await recover(problem) : [];
 
   database.run(`
     CREATE TABLE IF NOT EXISTS sessions (
@@ -101,10 +129,12 @@ async function initialize() {
   if (!cols.includes('pauses')) database.run('ALTER TABLE sessions ADD COLUMN pauses TEXT');
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_started_at ON sessions(started_at DESC)`);
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status)`);
+  for (const session of recovered) insertSession(database, session);
+  db = database;
   persist();
 
-  logger.info('Database initialized');
-  return database;
+  logger.info('Database initialized', { recovered: recovered.length });
+  return problem;
 }
 
 function ensureDb() {
@@ -148,41 +178,41 @@ function updateSession(id: string, updates: SessionUpdate) {
   persist();
 }
 
+/** Writes a whole meeting, as it is in a backup. */
+function insertSession(d: SqlDatabase, s: Session) {
+  const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
+  const row: Record<string, SqlValue> = {
+    id: s.id, title: s.title, meeting_title: s.meeting_title, meeting_url: s.meeting_url, meeting_platform: s.meeting_platform,
+    started_at: s.started_at, ended_at: s.ended_at, duration_seconds: s.duration_seconds, audio_path: s.audio_path,
+    transcript: json(s.transcript), notes: json(s.notes), notion_page_url: s.notion_page_url, status: s.status,
+    last_error: s.last_error, audio_deleted_at: s.audio_deleted_at, source: s.source,
+    calendar_event: json(s.calendar_event), pauses: s.pauses.length ? json(s.pauses) : null,
+  };
+  const columns = Object.keys(row);
+  d.run(`INSERT INTO sessions (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, Object.values(row));
+}
+
 /**
- * Adds restored meetings in one step; any already here are left as they are. The database file is
- * copied to meetmind-before-restore.db first. Throws, with nothing added, when it can't be saved.
+ * Adds restored meetings in one step; any already here are left as they are. Throws, with nothing
+ * added, when they can't be saved.
  */
 function importSessions(sessions: Session[]) {
   const d = ensureDb();
-  const dbPath = getDbPath();
-  const safetyCopy = path.join(path.dirname(dbPath), 'meetmind-before-restore.db');
-  fs.copyFileSync(dbPath, safetyCopy);
-
-  const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
   const before = new Set(listSessions().map((s) => s.id));
   const added = sessions.filter((s) => !before.has(s.id));
   d.run('BEGIN');
   try {
-    for (const s of added) {
-      const row: Record<string, SqlValue> = {
-        id: s.id, title: s.title, meeting_title: s.meeting_title, meeting_url: s.meeting_url, meeting_platform: s.meeting_platform,
-        started_at: s.started_at, ended_at: s.ended_at, duration_seconds: s.duration_seconds, audio_path: s.audio_path,
-        transcript: json(s.transcript), notes: json(s.notes), notion_page_url: s.notion_page_url, status: s.status,
-        last_error: s.last_error, audio_deleted_at: s.audio_deleted_at, source: s.source,
-        calendar_event: json(s.calendar_event), pauses: s.pauses.length ? json(s.pauses) : null,
-      };
-      const columns = Object.keys(row);
-      d.run(`INSERT INTO sessions (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, Object.values(row));
-    }
+    for (const s of added) insertSession(d, s);
     d.run('COMMIT');
   } catch (err) {
     d.run('ROLLBACK');
     throw err;
   }
+  // The file is replaced whole or not at all, so only memory has to be put back.
   const failure = persist();
   if (!failure) return;
   for (const s of added) d.run('DELETE FROM sessions WHERE id = ?', [s.id]);
-  if (persist()) fs.copyFileSync(safetyCopy, dbPath);
+  persist();
   throw failure;
 }
 
@@ -286,6 +316,7 @@ function computeDuration(session: Pick<Session, 'started_at' | 'ended_at'>) {
   return Math.round((end - start) / 1000);
 }
 
+export type { DatabaseProblem };
 export {
   initialize,
   createSession,
