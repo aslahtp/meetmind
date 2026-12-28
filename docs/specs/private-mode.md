@@ -1,6 +1,6 @@
-# 4.29: Private mode
+# 4.30: Private mode
 
-**Status:** proposed, less detailed than 4.27 and 4.28. **Size:** M. Part of the [roadmap](../ROADMAP.md).
+**Status:** proposed, less detailed than 4.28 and 4.29. **Size:** M. Part of the [roadmap](../ROADMAP.md).
 
 ## Problem
 
