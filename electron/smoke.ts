@@ -3,7 +3,7 @@
 // profile, opens the meeting overlay, the main window and the capture window for a moment each, prints one line
 // `MEETMIND_SMOKE {json}` and exits 0 if every check passed, 1 otherwise.
 //
-// Checks: config + database open; ffmpeg/ffprobe are found and run; ffmpeg encodes a 1 s Opus
+// Checks: config + database open; a meeting saves, is backed up, and comes back after the file is damaged; ffmpeg/ffprobe are found and run; ffmpeg encodes a 1 s Opus
 // WebM (what the renderer records) and convertWebmToWav turns it into 16 kHz WAV; ffprobe reads
 // its duration; koffi loads (Windows, macOS); on Linux, pactl reaches the audio server and the
 // bundled ffmpeg records a second from the default output's monitor (the FFmpeg fallback); the
@@ -113,6 +113,43 @@ app.whenReady().then(async () => {
     const db: typeof import('./db/sessions') = require('./db/sessions');
     await db.initialize();
     return { sessions: db.listSessions().length };
+  });
+
+  // Swapping a file behaves differently per system, so: save over the meetings file, back it up,
+  // damage it, and start again from the backup, as the app does.
+  await check('save-and-recover', async () => {
+    const db: typeof import('./db/sessions') = require('./db/sessions');
+    const { createBackupService }: typeof import('./services/backup') = require('./services/backup');
+    const { getConfig }: typeof import('./utils/config') = require('./utils/config');
+    const file = path.join(profile, 'meetmind.db');
+    db.createSession({ id: 'smoke', title: 'Smoke test', status: 'complete' });
+    const startedAt = Date.now();
+    for (let i = 1; i <= 20; i++) db.updateSession('smoke', { title: `Smoke test ${i}` });
+    const saveMs = (Date.now() - startedAt) / 20;
+    if (fs.existsSync(`${file}.tmp`)) throw new Error('a temporary file was left behind');
+
+    const service = createBackupService({
+      getRecordingsDir: () => path.join(profile, 'recordings'),
+      appVersion: app.getVersion(),
+      db,
+      config: { get: getConfig, credentialKeys: [], isCredentialLocked: () => false, apply: () => {} },
+      logger: { info: () => {}, warn: () => {} },
+    });
+    const backup = path.join(profile, 'smoke-backup.zip');
+    await service.create(backup, { audio: false, settings: false, password: '' });
+
+    fs.truncateSync(file, fs.statSync(file).size >> 1);
+    const problem = await db.initialize({
+      recover: async () => {
+        const archive = await service.open(backup);
+        try { return archive.meetings; } finally { await archive.close(); }
+      },
+    });
+    if (problem?.reason !== 'damaged' || !problem.setAside || !fs.existsSync(problem.setAside)) throw new Error(`damage not handled: ${JSON.stringify(problem)}`);
+    if (await db.initialize()) throw new Error('the recovered file does not open');
+    if (db.getSession('smoke')?.title !== 'Smoke test 20') throw new Error('the meeting did not come back');
+    db.deleteSession('smoke');
+    return { saveMs };
   });
 
   const { locate }: typeof import('./audio/ffmpeg-path') = require('./audio/ffmpeg-path');

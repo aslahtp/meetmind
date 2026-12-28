@@ -135,14 +135,14 @@ describe('automatic backups', () => {
     const pc = computer('pc');
     await pc.service.check();
     await pc.service.check();
-    expect(pc.kinds()).toEqual(['update']);   // the first start of this version
+    expect(pc.kinds()).toEqual(['auto']);
 
     now = day(6);
     await pc.service.check();
     expect(pc.files(), 'nothing changed').toHaveLength(1);
     pc.change();
     await pc.service.check();
-    expect(pc.kinds()).toEqual(['auto', 'update']);
+    expect(pc.kinds()).toEqual(['auto', 'auto']);
     pc.change();
     await pc.service.check();
     expect(pc.files(), 'already today').toHaveLength(2);
@@ -170,7 +170,7 @@ describe('automatic backups', () => {
     expect(pc.files()).toHaveLength(1);
     pc.blocked = null;
     await pc.service.check();
-    expect(pc.kinds()).toEqual(['auto', 'update']);
+    expect(pc.kinds()).toEqual(['auto', 'auto']);
 
     pc.config.autoBackup = 'off';
     now = day(9);
@@ -197,7 +197,7 @@ describe('automatic backups', () => {
     await pc.service.check();
     await pc.service.beforeRestore(new AbortController().signal);
     expect(await pc.service.run()).toMatchObject({ success: false });
-    expect(pc.kinds()).toEqual(['update']);
+    expect(pc.kinds()).toEqual(['auto']);
   });
 
   it('never puts keys or the folder password in a readable backup', async () => {

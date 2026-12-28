@@ -228,7 +228,7 @@ function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config
     const makeCopy = !!autoBackupFolder && (makeHere || saved.folderHash !== saved.hash);
     if (makeHere || makeCopy) {
       const outcome = await jobs.run('automatic', async ({ signal }) => {
-        if (makeHere) await backUpHere(newVersion ? 'update' : 'auto', signal);
+        if (makeHere) await backUpHere(newVersion && saved.version ? 'update' : 'auto', signal);
         if (makeCopy) await copyToFolder(signal);
         return {};
       });

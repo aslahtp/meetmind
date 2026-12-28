@@ -33,6 +33,10 @@ async function openBackup(name: string, password?: string) {
   await answerPicker(fresh, file(name));
   await openStorage(fresh);
   await fresh.button('Restore…').click();
+  // With automatic backups on this computer, those are listed first.
+  const pickFile = fresh.dialog().getByRole('button', { name: 'Choose a file…' });
+  await fresh.dialog().waitFor();
+  if (await pickFile.isVisible()) await pickFile.click();
   if (password === undefined) return;
   await fresh.dialog().getByLabel('Password', { exact: true }).fill(password);
   await fresh.dialog().getByRole('button', { name: 'Open backup' }).click();
@@ -56,7 +60,7 @@ describe('backing up on one computer and restoring on another', () => {
     id = await old.recordMeeting(() => old.page().getByRole('banner').getByRole('button', { name: 'Record', exact: true }).click(), async () => {
       await old.page().waitForTimeout(3000);
       await openStorage(old);
-      await old.button('Back up…').click();
+      await old.button('Save a copy…').click();
       await old.dialog().getByRole('button', { name: 'Choose where to save' }).click();
       await old.dialog().getByText('Stop the recording first.').waitFor();
       await old.dialog().getByRole('button', { name: 'Cancel' }).click();
@@ -65,7 +69,7 @@ describe('backing up on one computer and restoring on another', () => {
 
     await openStorage(old);
     await answerPicker(old, file('full.meetmind'));
-    await old.button('Back up…').click();
+    await old.button('Save a copy…').click();
     await old.dialog().getByRole('switch', { name: 'Audio recordings' }).click();
     await old.dialog().getByRole('switch', { name: 'Protect with a password' }).click();
     await old.dialog().getByLabel('Password', { exact: true }).fill(PASSWORD);
@@ -80,7 +84,7 @@ describe('backing up on one computer and restoring on another', () => {
 
   it('leaves API keys out of a backup without a password', async () => {
     await answerPicker(old, file('plain.zip'));
-    await old.button('Back up…').click();
+    await old.button('Save a copy…').click();
     await old.shot('create-plain');
     await old.dialog().getByRole('button', { name: 'Choose where to save' }).click();
     await toast(old, /Saved plain\.zip/);
@@ -118,7 +122,7 @@ describe('backing up on one computer and restoring on another', () => {
   it('adds nothing when restored again, also after a restart', async () => {
     await fresh.restart();
     await openBackup('full.meetmind', PASSWORD);
-    await fresh.dialog().getByText('All meetings in this backup are already here.').waitFor();
+    await fresh.dialog().getByText('All meetings in this backup are already here, with the same contents.').waitFor();
     expect(await fresh.dialog().getByRole('button', { name: 'Restore settings' }).isDisabled()).toBe(true);
     await fresh.shot('again');
     await fresh.dialog().getByRole('button', { name: 'Cancel' }).click();
