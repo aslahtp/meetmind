@@ -271,6 +271,38 @@ describe('automatic backups', () => {
     expect(pc.files()).not.toContain('copy.tmp');
   });
 
+  it('does not copy to the folder again at every check after a change', async () => {
+    const folder = path.join(root, 'cloud');
+    fs.mkdirSync(folder);
+    const pc = computer('pc');
+    await pc.service.check();
+    now = day(5, 11);
+    pc.change();
+    pc.config.autoBackupFolder = folder;
+    await pc.service.folderChanged();
+    for (const hour of [12, 13, 14]) {
+      now = day(5, hour);
+      pc.change();
+      await pc.service.check();
+    }
+    expect(pc.copies(folder)).toHaveLength(1);
+    now = day(6);
+    await pc.service.check();
+    expect(pc.copies(folder)).toHaveLength(2);
+  });
+
+  it('still counts as backed up when an old backup can’t be deleted', async () => {
+    const pc = computer('pc');
+    await pc.service.check();
+    // A folder in its place can't be removed as a file, like one another app holds open.
+    fs.renameSync(path.join(pc.dir, pc.files()[0]), path.join(pc.dir, 'old'));
+    fs.mkdirSync(path.join(pc.dir, 'MeetMind-auto-20250101T000000Z-1-auto.zip'));
+    pc.change();
+    expect(await pc.service.run()).toMatchObject({ success: true });
+    await pc.service.beforeRestore(new AbortController().signal);
+    expect((await pc.service.status()).problem).toBeNull();
+  });
+
   it('waits for a locked password instead of copying without it', async () => {
     const folder = path.join(root, 'cloud');
     fs.mkdirSync(folder);

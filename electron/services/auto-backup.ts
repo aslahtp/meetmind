@@ -29,9 +29,8 @@ interface State {
   computerId: string;
   /** App version of the last start; a new one is a reason for a backup. */
   version: string;
-  /** Contents of the newest backup here, and of the newest copy in the folder. */
+  /** Contents of the newest backup here. */
   hash: string;
-  folderHash: string;
   folderCopiedAt: string | null;
   folderFailingSince: string | null;
   folderWarned: boolean;
@@ -95,7 +94,6 @@ function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config
       computerId: /^[0-9a-f]{4}$/.test(word(saved.computerId)) ? word(saved.computerId) : randomBytes(2).toString('hex'),
       version: word(saved.version),
       hash: word(saved.hash),
-      folderHash: word(saved.folderHash),
       folderCopiedAt: word(saved.folderCopiedAt) || null,
       folderFailingSince: word(saved.folderFailingSince) || null,
       folderWarned: saved.folderWarned === true,
@@ -138,8 +136,10 @@ function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config
     const names = await namesIn(folder);
     const keepNewest = autoBackup !== 'off' && db.getSessionCount() > 0;
     const old = [...expired(names, { now: now(), keepDays: autoBackupKeepDays, keepNewest }), ...names.filter(isLeftover)];
-    for (const name of old) await fs.rm(path.join(folder, name), { force: true });
-    if (old.length > 0) logger.info('Removed old automatic backups', { count: old.length });
+    // One that can't be deleted (open in another app) waits for the next time: the backup itself is made.
+    let failed = 0;
+    for (const name of old) await fs.rm(path.join(folder, name), { force: true }).catch(() => { failed += 1; });
+    if (old.length > 0) logger.info('Removed old automatic backups', { count: old.length - failed, failed });
   }
 
   /** Expired copies go from the folder too when there is nothing new to copy, once a day. */
@@ -180,7 +180,6 @@ function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config
       const target = await folderHere(folder);
       await fs.mkdir(target).catch((err) => { if (errorCode(err) !== 'EEXIST') throw err; });
       await fs.mkdir(dir, { recursive: true });
-      const hash = contentHash();
       await service.create(temporary, { audio: false, settings: true, password: password || undefined }, { signal });
       const name = autoBackupName('auto', db.getSessionCount(), !!password, now());
       const partial = path.join(target, `${name}.partial`);
@@ -192,7 +191,7 @@ function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config
         throw err;
       }
       folderFailure = null;
-      await saveState({ folderHash: hash, folderCopiedAt: now().toISOString(), folderFailingSince: null, folderWarned: false });
+      await saveState({ folderCopiedAt: now().toISOString(), folderFailingSince: null, folderWarned: false });
       await removeExpired(target);
       logger.info('Copied a backup to the chosen folder', { encrypted: !!password });
     } catch (err) {
@@ -224,8 +223,10 @@ function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config
     const [newest] = await list();
     const due = newVersion || isDue({ frequency, last: newest?.createdAt ?? null, now: now(), meetingFinished });
     const makeHere = due && (!newest || saved.hash !== contentHash());
-    // The folder follows the backups here, so it only needs a copy when it is behind them.
-    const makeCopy = !!autoBackupFolder && (makeHere || saved.folderHash !== saved.hash);
+    // The folder follows the backups here: it needs a copy when its last one is older than the newest
+    // here, not whenever something changed, or it would get one at every check.
+    const behind = !!newest && (!saved.folderCopiedAt || saved.folderCopiedAt < newest.createdAt);
+    const makeCopy = !!autoBackupFolder && (makeHere || behind);
     if (makeHere || makeCopy) {
       const outcome = await jobs.run('automatic', async ({ signal }) => {
         if (makeHere) await backUpHere(newVersion && saved.version ? 'update' : 'auto', signal);
@@ -268,7 +269,7 @@ function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config
   /** After the folder or its password changed: forgets the old one's state and copies there now. */
   async function folderChanged(): Promise<BackupOutcome<object>> {
     folderFailure = null;
-    await saveState({ folderHash: '', folderCopiedAt: null, folderFailingSince: null, folderWarned: false });
+    await saveState({ folderCopiedAt: null, folderFailingSince: null, folderWarned: false });
     const outcome = config.get().autoBackupFolder && db.getSessionCount() > 0
       ? await jobs.run('automatic', async ({ signal }) => { await copyToFolder(signal); return {}; })
       : { success: true as const };
