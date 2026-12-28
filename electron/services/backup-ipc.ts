@@ -1,13 +1,14 @@
-// The backup:* IPC (Settings › Storage) around backup.ts: file pickers, one job at a time, progress
-// and cancelling. The renderer never names a file: it only acts on the one the user picked here.
+// The backup:* IPC (Settings › Storage) around backup.ts and auto-backup.ts: file and folder pickers,
+// progress and cancelling. The renderer never names a path: it only acts on what the user picked here.
 
 import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import path from 'path';
-import type { BackupOptions, BackupOutcome, IpcEventMap, IpcInvokeMap, OpenedBackup, Outcome } from '../shared';
+import type { BackupOptions, IpcInvokeMap, OpenedBackup, Outcome } from '../shared';
 import { errorMessage } from '../utils/errors';
-import logger from '../utils/logger';
+import type { AutoBackupService } from './auto-backup';
 import type { Archive, createBackupService } from './backup';
 import { backupFileName } from './backup-format';
+import type { BackupJobs } from './backup-jobs';
 
 type BackupChannel = Extract<keyof IpcInvokeMap, `backup:${string}`>;
 
@@ -20,46 +21,23 @@ function handle<C extends BackupChannel>(
 
 interface BackupIpcDeps {
   service: ReturnType<typeof createBackupService>;
+  automatic: AutoBackupService;
+  jobs: BackupJobs;
   getWindow: () => BrowserWindow | null;
-  /** Why a backup or restore can't run right now, or null. */
-  blockedBy: () => string | null;
-  sendProgress: (progress: IpcEventMap['backup:progress']) => void;
+  saveFolder: (folder: string) => void;
+  /** Saves the password for the copies in that folder; empty = none. */
+  savePassword: (password: string) => void;
 }
 
-function registerBackupIpc({ service, getWindow, blockedBy, sendProgress }: BackupIpcDeps) {
-  let job: { kind: 'backup' | 'restore'; abort: AbortController } | null = null;
+function registerBackupIpc({ service, automatic, jobs, getWindow, saveFolder, savePassword }: BackupIpcDeps) {
   let opened: { file: string; archive: Archive | null } | null = null;
   let lastBackup: string | null = null;
+  let chosenFolder: string | null = null;
 
   async function closeOpened() {
     const { archive } = opened ?? {};
     opened = null;
     await archive?.close().catch(() => {});
-  }
-
-  /** Runs one job, answering with its result or what went wrong. */
-  async function run<T extends object>(kind: 'backup' | 'restore', work: (options: { signal: AbortSignal; onProgress: (fraction: number) => void }) => Promise<T>): Promise<BackupOutcome<T>> {
-    const reason = job ? 'Another backup or restore is still running.' : blockedBy();
-    if (reason) return { success: false as const, error: reason };
-    const current = { kind, abort: new AbortController() };
-    job = current;
-    let shown = -1;
-    try {
-      const result = await work({
-        signal: current.abort.signal,
-        onProgress: (fraction) => {
-          const percent = Math.floor(fraction * 100);
-          if (percent !== shown) sendProgress({ fraction });
-          shown = percent;
-        },
-      });
-      return { success: true as const, ...result };
-    } catch (err) {
-      if (!current.abort.signal.aborted) logger.error(`The ${kind} failed`, { error: errorMessage(err) });
-      return { success: false as const, error: errorMessage(err), cancelled: current.abort.signal.aborted };
-    } finally {
-      job = null;
-    }
   }
 
   async function openArchive(file: string, password?: string): Promise<Outcome<OpenedBackup>> {
@@ -85,7 +63,7 @@ function registerBackupIpc({ service, getWindow, blockedBy, sendProgress }: Back
       settings: options?.settings === true,
       password: typeof options?.password === 'string' && options.password ? options.password : undefined,
     };
-    const reason = blockedBy();
+    const reason = jobs.reasonToWait();
     if (reason) return { success: false, error: reason };
     const extension = password ? 'meetmind' : 'zip';
     const saveOptions = {
@@ -96,7 +74,7 @@ function registerBackupIpc({ service, getWindow, blockedBy, sendProgress }: Back
     const win = getWindow();
     const { canceled, filePath } = await (win ? dialog.showSaveDialog(win, saveOptions) : dialog.showSaveDialog(saveOptions));
     if (canceled || !filePath) return { success: false, error: 'Cancelled.', cancelled: true };
-    return run('backup', async (options_) => {
+    return jobs.run('backup', async (options_) => {
       const result = await service.create(filePath, { audio, settings, password }, options_);
       lastBackup = filePath;
       return { ...result, name: path.basename(filePath) };
@@ -106,7 +84,7 @@ function registerBackupIpc({ service, getWindow, blockedBy, sendProgress }: Back
   handle('backup:reveal', () => { if (lastBackup) shell.showItemInFolder(lastBackup); });
 
   handle('backup:choose', async () => {
-    if (job) return { success: false, error: 'Another backup or restore is still running.' };
+    if (jobs.isRunning()) return { success: false, error: 'Another backup or restore is still running.' };
     const openOptions = {
       title: 'Choose a MeetMind backup',
       properties: ['openFile' as const],
@@ -119,6 +97,13 @@ function registerBackupIpc({ service, getWindow, blockedBy, sendProgress }: Back
     return openArchive(filePaths[0]);
   });
 
+  handle('backup:open-auto', async (id) => {
+    if (jobs.isRunning()) return { success: false, error: 'Another backup or restore is still running.' };
+    if (!(await automatic.list()).some((backup) => backup.id === id)) return { success: false, error: 'That backup is no longer there.' };
+    await closeOpened();
+    return openArchive(automatic.file(id));
+  });
+
   handle('backup:unlock', async (password) => {
     if (!opened || opened.archive) return { success: false, error: 'Choose the backup again.' };
     return openArchive(opened.file, String(password ?? ''));
@@ -127,17 +112,53 @@ function registerBackupIpc({ service, getWindow, blockedBy, sendProgress }: Back
   handle('backup:restore', (options) => {
     const archive = opened?.archive;
     if (!archive) return { success: false, error: 'Choose the backup again.' };
-    return run('restore', (options_) => service.restore(archive, { settings: options?.settings === true }, options_));
+    const ids = Array.isArray(options?.ids) ? options.ids.filter((id) => typeof id === 'string') : [];
+    return jobs.run('restore', async (options_) => {
+      try {
+        await automatic.beforeRestore(options_.signal);
+      } catch (err) {
+        if (options_.signal.aborted) throw err;
+        throw new Error(`Nothing was restored, because what you have now couldn’t be backed up first. ${errorMessage(err)}`);
+      }
+      return service.restore(archive, { ids, settings: options?.settings === true }, options_);
+    });
   });
 
-  handle('backup:cancel', () => { job?.abort.abort(); });
-  handle('backup:close', async () => { if (!job) await closeOpened(); });
+  handle('backup:cancel', () => { jobs.cancel(); });
+  handle('backup:close', async () => { if (!jobs.isRestoring()) await closeOpened(); });
 
-  return {
-    isRunning: () => job !== null,
-    isRestoring: () => job?.kind === 'restore',
-    cancel: () => job?.abort.abort(),
-  };
+  // ── Automatic backups ─────────────────────────────────────────────────────
+  handle('backup:auto-status', () => automatic.status());
+  handle('backup:auto-run', () => automatic.run());
+  handle('backup:delete-auto', () => automatic.deleteAll());
+
+  handle('backup:choose-folder', async () => {
+    const openOptions = { title: 'Choose a folder for backups', properties: ['openDirectory' as const, 'createDirectory' as const] };
+    const win = getWindow();
+    const { canceled, filePaths } = await (win ? dialog.showOpenDialog(win, openOptions) : dialog.showOpenDialog(openOptions));
+    if (canceled || !filePaths[0]) return { success: false, error: 'Cancelled.', cancelled: true };
+    chosenFolder = filePaths[0];
+    return { success: true, path: chosenFolder };
+  });
+
+  handle('backup:set-folder', async (password) => {
+    if (!chosenFolder) return { success: false, error: 'Choose the folder again.' };
+    savePassword(String(password ?? ''));
+    saveFolder(chosenFolder);
+    chosenFolder = null;
+    return automatic.folderChanged();
+  });
+
+  handle('backup:set-folder-password', async (password) => {
+    savePassword(String(password ?? ''));
+    return automatic.folderChanged();
+  });
+
+  handle('backup:remove-folder', async () => {
+    saveFolder('');
+    savePassword('');
+    await automatic.folderChanged();
+  });
 }
 
 export { registerBackupIpc };

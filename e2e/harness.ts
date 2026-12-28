@@ -49,8 +49,10 @@ export function useMeetMind({ name, events, config = {}, launch }: MeetMindOptio
     await fakeAssemblyAI(running.app);
   }
 
-  async function restart() {
+  /** `between` runs while the app is closed. */
+  async function restart(between?: () => void) {
     await quitApp(running);
+    between?.();
     await start();
   }
 

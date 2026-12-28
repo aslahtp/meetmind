@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { app, safeStorage } from 'electron';
 import Store from 'electron-store';
-import type { CalendarSyncMinutes, Config, KeyStorageStatus, LlmFallback, ProviderConfigFields, ThemeSetting } from '../shared';
+import type { CalendarSyncMinutes, Config, KeyStorageStatus, LlmFallback, ProviderConfigFields, RecoveryNotice, ThemeSetting } from '../shared';
 import { createSecretStore, type SecretCipher } from './secrets';
 import { DEFAULT_SYSTEM_PROMPT } from '../services/prompts';
 import { DEFAULT_LLM, DEFAULT_STT, sttRegistry, llmRegistry, providerConfigKeys, deprecatedModelMaps } from '../providers';
@@ -13,6 +13,7 @@ import { LEGACY_GOOGLE_KEYS, DEFAULT_SYNC_MINUTES, migrateLegacyCalendar, saniti
 const { v4: uuidv4 } = require('uuid');
 import { DEFAULT_MAC_CAPTURE_STRATEGY, normalizeMacCaptureStrategy } from '../audio/mac-capture';
 import { DEFAULT_RETENTION_DAYS, normalizeRetentionDays } from '../services/storage-rules';
+import { normalizeFrequency, normalizeKeepDays } from '../services/auto-backup-rules';
 
 /**
  * What electron-store holds: the settings as saved (any may be missing, and some are legacy keys),
@@ -68,6 +69,12 @@ interface StoredConfig {
   pdfExportDir?: string;
   pdfIncludeTranscript?: boolean;
   recordingRetentionDays?: number;
+  autoBackup?: string;
+  autoBackupKeepDays?: number;
+  autoBackupFolder?: string;
+  autoBackupPassword?: string;
+  /** What to tell the user about a recovery at startup; deleted once they have seen it. */
+  recoveryNotice?: RecoveryNotice;
   // Kept by services/updater.ts.
   lastSeenVersion?: string;
   updateRelaunchHiddenAt?: number;
@@ -249,6 +256,10 @@ const schema = {
     type: 'number',
     default: DEFAULT_RETENTION_DAYS,
   },
+  // Automatic backups; the values are checked in electron/services/auto-backup-rules.ts.
+  autoBackup: { type: 'string', default: normalizeFrequency(null) },
+  autoBackupKeepDays: { type: 'number', default: normalizeKeepDays(null) },
+  autoBackupFolder: { type: 'string', default: '' },
   modelMigrationVersion: {
     type: 'number',
     default: 0,
@@ -311,13 +322,16 @@ const CREDENTIAL_KEYS = [
   'calendars',
 ];
 
+// Encrypted like the others, but only ever used here: it never goes into a backup or to the renderer.
+const BACKUP_PASSWORD_KEY = 'autoBackupPassword';
+
 const secretStore = createSecretStore({
   file: {
     read: () => store.store as Record<string, unknown>,
     write: (settings) => { store.store = settings as StoredConfig; },
   },
   cipher,
-  keys: CREDENTIAL_KEYS,
+  keys: [...CREDENTIAL_KEYS, BACKUP_PASSWORD_KEY],
 });
 
 /** Encrypts credentials an older version (or a system without a keyring) saved as plain text. */
@@ -329,6 +343,11 @@ function protectSavedKeys() {
 /** Whether a credential is saved but can't be decrypted right now, so it reads as empty. */
 function isCredentialLocked(key: string) {
   return secretStore.isLocked(key);
+}
+
+/** The password for backup copies in the chosen folder; `locked` when there is one the system won't decrypt. */
+function getAutoBackupPassword(): { password: string; locked: boolean } {
+  return { password: String(secretStore.get(BACKUP_PASSWORD_KEY) || ''), locked: secretStore.isLocked(BACKUP_PASSWORD_KEY) };
 }
 
 function getKeyStorageStatus(): KeyStorageStatus {
@@ -478,6 +497,9 @@ function getConfig(): Config {
     pdfExportDir:              store.get('pdfExportDir') || '',
     pdfIncludeTranscript:      store.get('pdfIncludeTranscript') === true,
     recordingRetentionDays:    normalizeRetentionDays(store.get('recordingRetentionDays')),
+    autoBackup:                normalizeFrequency(store.get('autoBackup')),
+    autoBackupKeepDays:        normalizeKeepDays(store.get('autoBackupKeepDays')),
+    autoBackupFolder:          store.get('autoBackupFolder') || '',
   };
 }
 
@@ -523,6 +545,8 @@ export {
   protectSavedKeys,
   CREDENTIAL_KEYS,
   isCredentialLocked,
+  BACKUP_PASSWORD_KEY,
+  getAutoBackupPassword,
   getKeyStorageStatus,
   retryLockedKeys,
   setMacKeyEncryption,

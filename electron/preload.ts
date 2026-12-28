@@ -180,9 +180,17 @@ const meetmind = {
     reveal: () => ipcRenderer.invoke('backup:reveal'),
     choose: () => ipcRenderer.invoke('backup:choose'),
     unlock: (password) => ipcRenderer.invoke('backup:unlock', password),
+    openAuto: (id) => ipcRenderer.invoke('backup:open-auto', id),
     restore: (options) => ipcRenderer.invoke('backup:restore', options),
     cancel: () => ipcRenderer.invoke('backup:cancel'),
     close: () => ipcRenderer.invoke('backup:close'),
+    autoStatus: () => ipcRenderer.invoke('backup:auto-status'),
+    autoRun: () => ipcRenderer.invoke('backup:auto-run'),
+    chooseFolder: () => ipcRenderer.invoke('backup:choose-folder'),
+    setFolder: (password) => ipcRenderer.invoke('backup:set-folder', password),
+    setFolderPassword: (password) => ipcRenderer.invoke('backup:set-folder-password', password),
+    removeFolder: () => ipcRenderer.invoke('backup:remove-folder'),
+    deleteAuto: () => ipcRenderer.invoke('backup:delete-auto'),
   },
   storage: {
     // retentionDays previews an unsaved "Keep recordings" choice; omit it for the saved one.
@@ -268,6 +276,7 @@ const meetmind = {
     // { recording, processing, notesPreview, view }: what is going on in main right now, for a
     // window that was just created or reloaded.
     getState: () => ipcRenderer.invoke('app:state'),
+    recoverySeen: () => ipcRenderer.invoke('app:recovery-seen'),
   },
 
   // FFmpeg
@@ -302,6 +311,7 @@ const meetmind = {
       'calendar:meeting-starting',
       'calendar:changed',
       'backup:progress',
+      'backup:changed',
       'llm:fallback-used',
       'log:entry',
       'app:open-session',

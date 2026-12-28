@@ -12,6 +12,7 @@ import type {
   ConfigKey,
   EffectiveTheme,
   NotesPreview,
+  RecoveryNotice,
   ProviderDescriptors,
   RecordingState,
   RendererConfig,
@@ -44,6 +45,7 @@ import { requestSettingsTab } from './lib/settingsTab';
 import { markScrollRestore, cancelScrollRestore } from './lib/scrollMemory';
 import LogsViewer from './components/LogsViewer';
 import RecordingBar from './components/RecordingBar';
+import RecoveryDialog from './components/RecoveryDialog';
 import { audioMeter } from './lib/audioMeter';
 import { isMac, isWindows } from './lib/os';
 import { StatusDot, useConfirmDialog } from './components/ui/index';
@@ -181,6 +183,7 @@ export default function App() {
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [processing, setProcessing] = useState<ProcessingState | null>(null);
   const [notesPreview, setNotesPreview] = useState<NotesPreview | null>(null);  // the notes written so far, while the model streams
+  const [recovery, setRecovery] = useState<RecoveryNotice | null>(null);  // the meetings file couldn't be used at startup
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   // True once the state main holds (recording, processing, last page) has been applied.
@@ -317,6 +320,7 @@ export default function App() {
           setProcessing(state.processing);
         }
         if (state?.notesPreview) setNotesPreview(state.notesPreview);
+        setRecovery(state?.recovery ?? null);
         // Reopen on the page the previous window showed.
         const last = state?.view;
         if (last?.view === 'session' && last.sessionId) {
@@ -567,6 +571,11 @@ export default function App() {
     });
   }, [requestNavigate]);
 
+  const closeRecovery = () => {
+    setRecovery(null);
+    window.meetmind.app.recoverySeen().catch(() => {});
+  };
+
   const updateConfig = async <K extends keyof RendererConfig>(key: K, value: RendererConfig[K]) => {
     await window.meetmind.config.set(key, value);
     setConfigState((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -705,6 +714,13 @@ export default function App() {
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       {confirmElement}
+      {recovery && (
+        <RecoveryDialog
+          notice={recovery}
+          onClose={closeRecovery}
+          onRestore={() => { closeRecovery(); requestSettingsTab('storage'); requestNavigate('settings'); }}
+        />
+      )}
     </AppContext.Provider>
   );
 }

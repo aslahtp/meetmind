@@ -1,5 +1,5 @@
 // Backup and restore (Settings › Storage): writes meetings, settings and optionally audio to one
-// file, and adds the meetings missing here from such a file. What goes in and what restoring
+// file, and adds or replaces chosen meetings from such a file. What goes in and what restoring
 // changes is decided in backup-format.ts; the password protection is in backup-crypto.ts.
 // Everything this needs from the app is passed in, so the module has no electron import.
 
@@ -12,11 +12,11 @@ import { pipeline } from 'stream/promises';
 import { crc32 } from 'zlib';
 import yauzl, { type Entry, type ZipFile } from 'yauzl';
 import yazl from 'yazl';
-import type { BackupInfo, BackupOptions, BackupPreview, Config, RestoreResult, Session } from '../shared';
+import type { BackupInfo, BackupMeeting, BackupOptions, BackupPreview, Config, RestoreOptions, RestoreResult, Session } from '../shared';
 import type * as SessionsDb from '../db/sessions';
 import { errorCode, errorMessage } from '../utils/errors';
 import { BackupError, CHUNK_BYTES, DAMAGED, createEncryptStream, isEncryptedBackup, openEncrypted, type DecryptedFile } from './backup-crypto';
-import { newManifest, parseAudioName, pickSettings, planSettings, readManifest, readMeetings, readSettings, type Manifest, type SavedSettings } from './backup-format';
+import { compareMeetings, newManifest, parseAudioName, pickSettings, planSettings, readManifest, readMeetings, readSettings, replaceContents, type Manifest, type SavedSettings } from './backup-format';
 import { AUDIO_EXTENSIONS, isRecordingId } from './storage-rules';
 
 const RESTORE_DIR = '.restoring';
@@ -237,36 +237,47 @@ function createBackupService({ getRecordingsDir, appVersion, db, config, logger 
     }
   }
 
-  function plan({ meetings, audio }: Archive) {
-    const here = new Set(db.listSessions().map((s) => s.id));
-    const added = meetings.filter((m) => !here.has(m.id));
-    return { here, added, files: added.map((m) => audio.get(m.id)).filter((a) => a !== undefined) };
+  /** The chosen meetings to add, with their audio, and those to replace. */
+  function plan({ meetings, audio }: Archive, ids: string[]) {
+    const chosen = new Set(ids);
+    const here = db.listSessions();
+    const { missing, changed } = compareMeetings(meetings.filter((m) => chosen.has(m.id)), here);
+    const local = new Map(here.map((m) => [m.id, m]));
+    const replaced = changed.flatMap(({ meeting }) => {
+      const mine = local.get(meeting.id);
+      return mine ? [replaceContents(mine, meeting)] : [];
+    });
+    return { added: missing, replaced, files: missing.map((m) => audio.get(m.id)).filter((a) => a !== undefined) };
   }
 
   function preview(archive: Archive): BackupPreview {
-    const { here, added, files } = plan(archive);
+    const here = db.listSessions();
+    const { missing, changed } = compareMeetings(archive.meetings, here);
+    const describe = ({ id, title, started_at }: Session): BackupMeeting =>
+      ({ id, title, startedAt: started_at, audioBytes: archive.audio.get(id)?.size ?? 0 });
+    const newest = (a: BackupMeeting, b: BackupMeeting) => (b.startedAt ?? '').localeCompare(a.startedAt ?? '');
     return {
       createdAt: archive.manifest.createdAt,
       appVersion: archive.manifest.appVersion,
       meetings: archive.meetings.length,
-      newMeetings: added.length,
-      audioFiles: files.length,
-      audioBytes: totalSize(files),
+      missing: missing.map(describe).sort(newest),
+      changed: changed.map(({ meeting, differs }) => ({ ...describe(meeting), differs })).sort(newest),
       hasSettings: !!archive.settings,
       hasKeys: !!archive.settings?.keys,
-      localMeetings: here.size,
+      localMeetings: here.length,
       retentionDays: config.get().recordingRetentionDays,
     };
   }
 
   /**
-   * Adds the meetings that aren't here, with their audio, and optionally the settings. Nothing in
+   * Adds the chosen meetings that aren't here, with their audio, replaces the chosen ones that are
+   * (their audio here stays), and optionally restores the settings. Nothing in
    * the app changes until all audio has been read and checked; from then on it can't be cancelled,
    * and if saving the meetings fails they are taken out again.
    */
-  async function restore(archive: Archive, { settings }: { settings: boolean }, { onProgress, signal }: RunOptions = {}): Promise<RestoreResult> {
+  async function restore(archive: Archive, { ids, settings }: RestoreOptions, { onProgress, signal }: RunOptions = {}): Promise<RestoreResult> {
     const recordingsDir = getRecordingsDir();
-    const { files } = plan(archive);
+    const { files } = plan(archive, ids);
     const total = totalSize(files);
     const staging = path.join(restoreDir(), randomBytes(6).toString('hex'));
     const placed: string[] = [];
@@ -289,7 +300,7 @@ function createBackupService({ getRecordingsDir, appVersion, db, config, logger 
       signal?.throwIfAborted();
 
       // Again: a meeting may have been added while the audio was read.
-      const { added } = plan(archive);
+      const { added, replaced } = plan(archive, ids);
       const meetings = added.map((meeting) => {
         const file = archive.audio.get(meeting.id);
         if (!file) return meeting;
@@ -300,7 +311,7 @@ function createBackupService({ getRecordingsDir, appVersion, db, config, logger 
         }
         return { ...meeting, audio_path: target, audio_deleted_at: null };
       });
-      if (meetings.length > 0) db.importSessions(meetings);
+      if (meetings.length + replaced.length > 0) db.importSessions(meetings, replaced);
       saved = true;   // the audio now belongs to saved meetings
 
       const updates = settings && archive.settings
@@ -309,6 +320,7 @@ function createBackupService({ getRecordingsDir, appVersion, db, config, logger 
       config.apply({ ...updates.settings, ...updates.keys });
       const result = {
         added: meetings.length,
+        replaced: replaced.length,
         audioFiles: placed.length,
         settings: Object.keys(updates.settings).length > 0,
         // The Notion token is saved under two names.

@@ -4,7 +4,7 @@
 //
 // The file is a zip: manifest.json, meetings.json, settings.json (optional) and audio/<meeting id>.<ext>.
 
-import type { Config, Session, SessionStatus } from '../shared';
+import type { Config, MeetingPart, Session, SessionStatus } from '../shared';
 import { sanitizeCalendarEvent } from '../calendar/event-context';
 import { sanitizeSources } from '../calendar/calendar-sources';
 import { BackupError, DAMAGED } from './backup-crypto';
@@ -28,11 +28,12 @@ interface SavedSettings {
   keys?: Record<string, unknown>;
 }
 
-// Settings that describe this computer, not the user. "Keep recordings" is one of them: restoring a
-// short period would delete audio at the next start, and restoring never deletes anything.
+// Settings that describe this computer, not the user. "Keep recordings" and the automatic backups are
+// among them: restoring a short period, or "Off", would delete audio or backups, or stop making them.
 const COMPUTER_SETTINGS = new Set<string>([
   'systemAudioDevice', 'micDevice', 'macCaptureStrategy', 'pdfExportDir', 'autoLaunch', 'websocketPort',
   'googleCloudStorageKeyPath', 'onboardingComplete', 'recordingRetentionDays',
+  'autoBackup', 'autoBackupKeepDays', 'autoBackupFolder',
 ] satisfies Array<keyof Config>);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -103,6 +104,46 @@ function readMeetings(value: unknown): Session[] {
   return [...byId.values()];
 }
 
+/** JSON that doesn't depend on the order of an object's fields. */
+const canonical = (value: unknown) => JSON.stringify(value ?? null, (_key, v: unknown) =>
+  (isObject(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+
+const PARTS: Record<MeetingPart, (meeting: Session) => unknown> = {
+  title: (m) => m.title,
+  notes: (m) => m.notes,
+  transcript: (m) => m.transcript,
+  details: (m) => [m.pauses, m.calendar_event],
+};
+
+/** What in the backup's meeting isn't the same here. Both are cleaned up alike first, so what a newer version adds isn't a change. */
+function differences(saved: Session, here: Session): MeetingPart[] {
+  const local = readMeeting(here) ?? here;
+  return (Object.keys(PARTS) as MeetingPart[]).filter((part) => canonical(PARTS[part](saved)) !== canonical(PARTS[part](local)));
+}
+
+/** The backup's meetings that are missing here, and those that differ. The rest are the same. */
+function compareMeetings(saved: Session[], here: Session[]) {
+  const local = new Map(here.map((meeting) => [meeting.id, meeting]));
+  const missing: Session[] = [];
+  const changed: Array<{ meeting: Session; differs: MeetingPart[] }> = [];
+  for (const meeting of saved) {
+    const mine = local.get(meeting.id);
+    if (!mine) {
+      missing.push(meeting);
+      continue;
+    }
+    const differs = differences(meeting, mine);
+    if (differs.length > 0) changed.push({ meeting, differs });
+  }
+  return { missing, changed };
+}
+
+/** A meeting here with the backup's contents. Its audio, Notion page and times stay as they are. */
+function replaceContents(here: Session, saved: Session): Session {
+  const { title, meeting_title, transcript, notes, pauses, calendar_event, status, last_error } = saved;
+  return { ...here, title, meeting_title, transcript, notes, pauses, calendar_event, status, last_error };
+}
+
 /** Settings to put in a backup. Credentials only go in with `includeKeys`, which needs a password. */
 function pickSettings(config: Config, credentialKeys: string[], includeKeys: boolean): SavedSettings {
   const secret = new Set(credentialKeys);
@@ -166,4 +207,4 @@ function backupFileName(encrypted: boolean, now = new Date()) {
 }
 
 export type { Manifest, SavedSettings };
-export { newManifest, readManifest, parseAudioName, readMeetings, pickSettings, readSettings, planSettings, backupFileName };
+export { newManifest, readManifest, parseAudioName, readMeetings, compareMeetings, replaceContents, pickSettings, readSettings, planSettings, backupFileName };

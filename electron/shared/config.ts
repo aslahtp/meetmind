@@ -2,6 +2,7 @@
 // Provider credential keys come from the provider registries (`providerConfigKeys()`); the ones that
 // exist today are listed explicitly below, so a new provider that adds a key adds it here too.
 
+import type { AutoBackupFrequency } from './backup';
 import type { CalendarSyncMinutes, StoredCalendarSource } from './calendar';
 import type { EffectiveTheme } from './overlay';
 
@@ -175,6 +176,11 @@ export interface Config extends ProviderConfigFields {
   pdfIncludeTranscript: boolean;
   /** Days to keep recordings' audio; 0 = forever. */
   recordingRetentionDays: number;
+  autoBackup: AutoBackupFrequency;
+  /** How long automatic backups are kept: 30, 90 or 365 days. */
+  autoBackupKeepDays: number;
+  /** Folder that gets a second copy of each automatic backup; empty = none. Its password is never sent to the renderer. */
+  autoBackupFolder: string;
 }
 
 /** What the renderer gets from `config:get` (everything but the calendar sources). */

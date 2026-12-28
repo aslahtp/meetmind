@@ -24,7 +24,7 @@ import type {
   CalendarSource,
   CalendarUpdatePatch,
 } from './calendar';
-import type { BackupInfo, BackupOptions, BackupProgress, OpenedBackup, RestoreResult } from './backup';
+import type { AutoBackupStatus, BackupInfo, BackupOptions, BackupProgress, OpenedBackup, RecoveryNotice, RestoreOptions, RestoreResult } from './backup';
 import type { OverlayMode, OverlayState } from './overlay';
 import type { ListedModel, ProviderDescriptors, ProviderListModelsInput, ProviderTestInput } from './providers';
 import type {
@@ -263,9 +263,25 @@ export interface IpcInvokeMap {
   /** Asks for a file and opens it; `backup:close` lets go of it. */
   'backup:choose': Handler<[], BackupOutcome<OpenedBackup>>;
   'backup:unlock': Handler<[password: string], Outcome<OpenedBackup>>;
-  'backup:restore': Handler<[options: { settings: boolean }], BackupOutcome<RestoreResult>>;
+  /** Opens an automatic backup on this computer, by its id. */
+  'backup:open-auto': Handler<[id: string], BackupOutcome<OpenedBackup>>;
+  /** Backs up what is here first, as the way to undo it. */
+  'backup:restore': Handler<[options: RestoreOptions], BackupOutcome<RestoreResult>>;
   'backup:cancel': Handler<[], void>;
   'backup:close': Handler<[], void>;
+  'backup:auto-status': Handler<[], AutoBackupStatus>;
+  /** "Back up now": a new automatic backup, and its copy in the chosen folder. */
+  'backup:auto-run': Handler<[], BackupOutcome<object>>;
+  /** Asks for the folder for second copies. Nothing is saved until `backup:set-folder`. */
+  'backup:choose-folder': Handler<[], BackupOutcome<{ path: string }>>;
+  /** Uses the folder just chosen and copies to it; an empty password leaves the copies readable. */
+  'backup:set-folder': Handler<[password: string], BackupOutcome<object>>;
+  /** Changes the password for new copies and makes one. */
+  'backup:set-folder-password': Handler<[password: string], BackupOutcome<object>>;
+  /** Stops copying; the copies already there stay. */
+  'backup:remove-folder': Handler<[], void>;
+  /** Deletes every automatic backup; `folderFailed` when the copies in the folder couldn't be. */
+  'backup:delete-auto': Handler<[], BackupOutcome<{ folderFailed: boolean }>>;
 
   // Dialogs and PDF
   'dialog:choose-folder': Handler<
@@ -299,6 +315,8 @@ export interface IpcInvokeMap {
   'app:version': Handler<[], string>;
   /** What main is doing right now, for a window that was just created or reloaded. */
   'app:state': Handler<[], AppState>;
+  /** The user has read the recovery notice. */
+  'app:recovery-seen': Handler<[], void>;
   /** Deletes a meeting's audio only (the transcript and notes stay). */
   'session:delete-recording': Handler<[sessionId: string], Outcome<{ bytes: number }>>;
 
@@ -341,6 +359,8 @@ export interface AppState {
   processing: { sessionId: string; stage: ProcessingProgressStage; percent: number } | null;
   notesPreview: NotesPreview | null;
   view: ViewState | null;
+  /** Shown until the user closes it. */
+  recovery: RecoveryNotice | null;
 }
 
 /** A renderer error reported to the log (`renderer:error`). */
@@ -424,6 +444,8 @@ export interface IpcEventMap {
   'calendar:meeting-starting': CalendarEvent;
   'calendar:changed': void;
   'backup:progress': BackupProgress;
+  /** The automatic backups, or how they are going, changed. */
+  'backup:changed': void;
   'llm:fallback-used': LlmFallbackNotice;
   'log:entry': LogEntry;
   'app:open-session': { sessionId: string };
@@ -528,9 +550,17 @@ export interface Meetmind {
     reveal: Invoke<'backup:reveal'>;
     choose: Invoke<'backup:choose'>;
     unlock: Invoke<'backup:unlock'>;
+    openAuto: Invoke<'backup:open-auto'>;
     restore: Invoke<'backup:restore'>;
     cancel: Invoke<'backup:cancel'>;
     close: Invoke<'backup:close'>;
+    autoStatus: Invoke<'backup:auto-status'>;
+    autoRun: Invoke<'backup:auto-run'>;
+    chooseFolder: Invoke<'backup:choose-folder'>;
+    setFolder: Invoke<'backup:set-folder'>;
+    setFolderPassword: Invoke<'backup:set-folder-password'>;
+    removeFolder: Invoke<'backup:remove-folder'>;
+    deleteAuto: Invoke<'backup:delete-auto'>;
   };
   dialog: { chooseFolder: Invoke<'dialog:choose-folder'> };
   pdf: {
@@ -581,7 +611,7 @@ export interface Meetmind {
     install: Invoke<'updater:install'>;
     getStatus: Invoke<'updater:get-status'>;
   };
-  app: { getVersion: Invoke<'app:version'>; getState: Invoke<'app:state'> };
+  app: { getVersion: Invoke<'app:version'>; getState: Invoke<'app:state'>; recoverySeen: Invoke<'app:recovery-seen'> };
   /** Sends a renderer error to the log file. */
   reportError: (...args: IpcSendMap['renderer:error']) => void;
   ffmpeg: {

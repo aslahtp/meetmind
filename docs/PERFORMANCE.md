@@ -105,6 +105,21 @@ its `MediaStream`s and the in-progress `.webm` write stream are fully released o
 Warm startup to a usable window is ~1 s in 4.19.3. A first start after install or a reboot is
 slower (one cold 4.19.2 start took 22 s), dominated by disk reads.
 
+### 5. Saving meetings
+
+Every change rewrites the whole meetings file. Since 4.27.0 it is written to a new file, flushed to
+the disk and swapped in, so that a crash can't damage it. Measured on 2026-12-28 in a Linux
+container, with 500 made-up meetings (31 MB), median of 15 saves:
+
+| Step | Time |
+| --- | --- |
+| Building the file in memory (as before) | 26 ms |
+| Writing over the old file (4.26.0) | 14 ms |
+| Writing, flushing and swapping (4.27.0) | 31 ms |
+
+A save therefore takes about 57 ms instead of 40 ms at that size. A slow disk makes the flush take longer;
+this has not been measured on Windows or on a hard disk.
+
 ### Real-world reference
 
 The installed app with a real profile (more meetings, a connected calendar) measured 480 MB and 0.3%

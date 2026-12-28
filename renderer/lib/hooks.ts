@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { Session } from '@shared';
 import { useApp } from './app-context';
 import { errorMessage } from './errors';
+import { retentionPeriod } from './storage';
 
 // Sessions come from a local SQLite file and normally load in well under 100ms.
 // Showing the skeleton instantly would just swap one flash for another, so only
@@ -34,16 +35,19 @@ export function useNow(intervalMs = 60_000) {
 const REMOVE_ANIMATION_MS = 300; // matches .card-deleting in globals.css
 
 export function useSessionActions() {
-  const { refreshSessions, confirm, addToast } = useApp();
+  const { refreshSessions, confirm, addToast, config } = useApp();
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
 
   // Resolves true once the meeting is deleted. `animate: false` skips the wait for the list
   // card's removal animation (the meeting page has no card to animate).
   const handleDelete = async (session: Pick<Session, 'id'>, { animate = true }: { animate?: boolean } = {}) => {
     if (deletingIds.has(session.id)) return false;
+    const { backups } = await window.meetmind.backup.autoStatus().catch(() => ({ backups: [] }));
     const ok = await confirm({
       title: 'Delete this meeting?',
-      message: 'The recording, transcript and notes will be removed from this computer. This cannot be undone.',
+      message: backups.length > 0
+        ? `The recording, transcript and notes will be removed. The transcript and notes stay in your automatic backups until those are deleted, within ${retentionPeriod(config?.autoBackupKeepDays ?? 30)}. The recording can’t be brought back.`
+        : 'The recording, transcript and notes will be removed from this computer. This cannot be undone.',
       confirmLabel: 'Delete meeting',
       destructive: true,
     });

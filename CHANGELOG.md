@@ -1,10 +1,28 @@
 ---
 tags: [meta, changelog]
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 # Changelog
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
+
+## [4.27.0] - 2026-12-28
+
+### Added
+
+- **Automatic backups**: MeetMind now backs up your meetings, transcripts, notes and settings by itself, on this computer and without recordings. In Settings › Storage › Backup, choose after each meeting, daily (the default), weekly or off, and keep them for 30 days (the default), 90 days or 1 year. They leave out API keys and, like your meetings, are not encrypted.
+- **Second copy of each backup** in a folder you choose, such as OneDrive, Google Drive, iCloud Drive or a USB drive, with an optional password. API keys and calendar logins are included only with a password.
+- **Choose what to restore**: pick meetings from an automatic backup or a file, and replace a meeting with its earlier version to undo a bad edit. MeetMind backs up what you have first, so a restore can be undone.
+- **Recovery**: if the file with your meetings is damaged, empty or missing when MeetMind starts, it is set aside, your meetings come back from the newest backup, and a message says what happened. Recordings without a meeting are added back too.
+
+### Changed
+
+- Deleting a meeting now says that its transcript and notes stay in automatic backups until those are deleted. Settings › Storage can delete all automatic backups at once.
+- Settings › Storage: "Back up…" is now "Save a copy…".
+
+### Fixed
+
+- A crash or power cut while MeetMind saves can no longer damage your meetings: each save is written to a new file that then replaces the old one.
 
 ## [4.26.0] - 2026-12-24
 

@@ -1,0 +1,123 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NewSession, Session } from '../electron/shared';
+import { writeFileAtomic } from '../electron/utils/atomic-file';
+
+const dir = vi.hoisted(() => ({ path: '' }));
+vi.mock('electron', () => ({ app: { getPath: () => dir.path, getAppPath: () => process.cwd(), isPackaged: false } }));
+vi.mock('../electron/utils/logger', () => ({ default: { info() {}, warn() {}, error() {}, debug() {} } }));
+
+const failure = (code: string) => Object.assign(new Error(code), { code });
+
+beforeEach(() => { dir.path = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-safe-')); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(dir.path, { recursive: true, force: true });
+});
+
+describe('replacing a file', () => {
+  const file = () => path.join(dir.path, 'data');
+
+  it('leaves the old file when writing or swapping fails', () => {
+    writeFileAtomic(file(), 'old');
+    const write = vi.spyOn(fs, 'writeFileSync').mockImplementationOnce(() => { throw failure('ENOSPC'); });
+    expect(() => writeFileAtomic(file(), 'new')).toThrow('ENOSPC');
+    write.mockRestore();
+    vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw failure('EPERM'); });
+    expect(() => writeFileAtomic(file(), 'new')).toThrow('EPERM');
+    expect(fs.readFileSync(file(), 'utf8')).toBe('old');
+    expect(fs.readdirSync(dir.path)).toEqual(['data']);
+  });
+
+  it('waits for a file another program holds for a moment', () => {
+    writeFileAtomic(file(), 'old');
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw failure('EBUSY'); }).mockImplementationOnce(() => { throw failure('EPERM'); });
+    writeFileAtomic(file(), 'new');
+    expect(rename).toHaveBeenCalledTimes(3);
+    expect(fs.readFileSync(file(), 'utf8')).toBe('new');
+  });
+
+  it.skipIf(process.platform === 'win32')('writes through a symlink', () => {
+    fs.writeFileSync(path.join(dir.path, 'real'), 'old');
+    fs.symlinkSync(path.join(dir.path, 'real'), file());
+    writeFileAtomic(file(), 'new');
+    expect(fs.lstatSync(file()).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(path.join(dir.path, 'real'), 'utf8')).toBe('new');
+  });
+});
+
+describe('the meetings file at startup', () => {
+  const dbFile = () => path.join(dir.path, 'meetmind.db');
+  const names = () => fs.readdirSync(dir.path).sort();
+  const text = 'We should look at the pricing page again. '.repeat(200);
+
+  /** A new start of the app. */
+  async function start(options?: Parameters<typeof import('../electron/db/sessions').initialize>[0]) {
+    vi.resetModules();
+    const db = await import('../electron/db/sessions');
+    return { db, problem: await db.initialize(options) };
+  }
+
+  async function withMeetings(count = 40) {
+    const { db } = await start();
+    for (let i = 0; i < count; i++) {
+      db.createSession({ id: `m${i}`, title: `Meeting ${i}` } as NewSession);
+      db.updateSession(`m${i}`, { transcript: JSON.stringify([{ speaker: 'A', text, start: 0, end: 1 }]) });
+    }
+    return fs.readFileSync(dbFile());
+  }
+
+  it('is used as it is when nothing is wrong', async () => {
+    await withMeetings(3);
+    const recover = vi.fn();
+    const { db, problem } = await start({ recover });
+    expect(problem).toBeNull();
+    expect(recover).not.toHaveBeenCalled();
+    expect(db.getSessionCount()).toBe(3);
+    expect(names()).toEqual(['meetmind.db']);
+  });
+
+  it('is set aside when it is damaged, and starts again from what is recovered', async () => {
+    const good = await withMeetings();
+    const half = good.length >> 1;
+    const damaged: Array<[string, Buffer, string]> = [
+      ['cut off', good.subarray(0, half), 'damaged'],
+      ['half zeros', Buffer.from(good).fill(0, half), 'damaged'],
+      ['all zeros', Buffer.alloc(good.length), 'damaged'],
+      ['another kind of file', Buffer.from('not a database at all'), 'damaged'],
+      ['empty', Buffer.alloc(0), 'empty'],
+    ];
+    const { db: source } = await start();
+    const saved = source.getSession('m1') as Session;
+    for (const [name, bytes, reason] of damaged) {
+      for (const file of names()) fs.rmSync(path.join(dir.path, file));
+      fs.writeFileSync(dbFile(), bytes);
+      const { db, problem } = await start({ recover: async () => [saved] });
+      expect(problem?.reason, name).toBe(reason);
+      expect(fs.readFileSync(problem?.setAside as string).equals(bytes), name).toBe(true);
+      expect(db.listSessions(), name).toEqual([saved]);
+      const again = await start({ recover: async () => { throw new Error('nothing to recover'); } });
+      expect(again.problem, name).toBeNull();
+      expect(again.db.listSessions(), name).toEqual([saved]);
+    }
+  });
+
+  it('asks again next time when recovering was interrupted', async () => {
+    fs.writeFileSync(dbFile(), 'junk');
+    await expect(start({ recover: async () => { throw new Error('crash'); } })).rejects.toThrow('crash');
+    expect(fs.existsSync(dbFile())).toBe(false);
+    const { problem } = await start({ recover: async () => [] });
+    expect(problem).toEqual({ reason: 'missing', setAside: null });
+  });
+
+  it('is left alone when it can’t be read', async () => {
+    const good = await withMeetings(2);
+    vi.spyOn(fs, 'readFileSync').mockImplementationOnce(() => { throw failure('EACCES'); });
+    await expect(start({ recover: async () => [] })).rejects.toThrow('EACCES');
+    vi.restoreAllMocks();
+    expect(names()).toEqual(['meetmind.db']);
+    expect(fs.readFileSync(dbFile()).equals(good)).toBe(true);
+  });
+});
