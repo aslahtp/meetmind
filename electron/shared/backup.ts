@@ -49,3 +49,35 @@ export interface BackupProgress {
   /** 0 to 1. */
   fraction: number;
 }
+
+// ── Automatic backups (electron/services/auto-backup.ts) ─────────────────────
+
+export type AutoBackupFrequency = 'meeting' | 'daily' | 'weekly' | 'off';
+
+/** On schedule, "Back up now", the first start of a new version, or just before restoring. */
+export type AutoBackupKind = 'auto' | 'now' | 'update' | 'restore';
+
+/** An automatic backup on this computer. */
+export interface AutoBackup {
+  /** Its file name. */
+  id: string;
+  createdAt: string;
+  meetings: number;
+  kind: AutoBackupKind;
+}
+
+export interface AutoBackupStatus {
+  /** Newest first. */
+  backups: AutoBackup[];
+  /** Why the last automatic backup on this computer failed. */
+  problem: string | null;
+  /** The second copy in a folder the user chose; null when there is none. */
+  folder: {
+    path: string;
+    /** ISO time of the last copy that reached it. */
+    copiedAt: string | null;
+    /** Why the latest copy hasn't. */
+    problem: string | null;
+    hasPassword: boolean;
+  } | null;
+}

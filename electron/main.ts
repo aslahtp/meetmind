@@ -1,4 +1,5 @@
 import { app, ipcMain, Tray, Menu, nativeImage, shell, protocol, desktopCapturer, dialog, nativeTheme, Notification, powerMonitor, session } from 'electron';
+import os from 'os';
 import path from 'path';
 import fs from 'fs';
 import { spawnSync } from 'child_process';
@@ -7,7 +8,7 @@ import { appRoot } from './utils/paths';
 
 import {
   getConfig, setConfig, setMultipleConfig, protectSavedKeys, getKeyStorageStatus, retryLockedKeys, setMacKeyEncryption,
-  CREDENTIAL_KEYS, isCredentialLocked,
+  CREDENTIAL_KEYS, isCredentialLocked, BACKUP_PASSWORD_KEY, getAutoBackupPassword,
 } from './utils/config';
 import logger from './utils/logger';
 import { errorMessage } from './utils/errors';
@@ -35,6 +36,8 @@ import type { RecordingMeeting } from './calendar/event-match';
 import * as db from './db/sessions';
 import { createBackupService } from './services/backup';
 import { registerBackupIpc } from './services/backup-ipc';
+import { createBackupJobs } from './services/backup-jobs';
+import { createAutoBackup } from './services/auto-backup';
 import * as meetingDetector from './detection/meeting-detector';
 import { showOverlay, hideOverlay, destroyOverlay, recheckOverlay, setOverlayTheme, registerOverlayIpc } from './overlay/overlay-window';
 import { getPermissionStatus, requestPermission, openPermissionSettings } from './services/permissions';
@@ -749,7 +752,7 @@ async function beginRecording(
   rawPlatform?: string | null,
   calendarEvent?: CalendarEventRef | null,
 ): Promise<RecordingResult> {
-  if (backupJobs?.isRestoring()) return { success: false, error: 'A backup is being restored. Try again once it’s done.' };
+  if (backupJobs.isRestoring()) return { success: false, error: 'A backup is being restored. Try again once it’s done.' };
 
   currentSessionId = sessionId || newSessionId();
   const detected = getConfig().recordUsesDetectedMeeting !== false ? detectedMeeting() : null;
@@ -978,6 +981,7 @@ async function runProcessingPipeline(sessionId: string, audioPath: string | null
     return await processSession(sessionId, audioPath, options);
   } finally {
     activePipelines -= 1;
+    if (activePipelines === 0) autoBackup.meetingDone();
     const left = (processingSessionIds.get(sessionId) || 1) - 1;
     if (left > 0) processingSessionIds.set(sessionId, left);
     else processingSessionIds.delete(sessionId);
@@ -1002,7 +1006,39 @@ const backupService = createBackupService({
   config: { get: getConfig, credentialKeys: CREDENTIAL_KEYS, isCredentialLocked, apply: applyConfig },
   logger,
 });
-let backupJobs: ReturnType<typeof registerBackupIpc> | null = null;
+const backupJobs = createBackupJobs({
+  blockedBy: () => {
+    if (isRecording) return 'Stop the recording first.';
+    if (activePipelines > 0) return 'Wait until your meeting’s notes are finished.';
+    return null;
+  },
+  sendProgress: (progress) => sendToRenderer('backup:progress', progress),
+  logger,
+});
+const autoBackup = createAutoBackup({
+  dir: path.join(app.getPath('userData'), 'backups'),
+  appVersion: app.getVersion(),
+  hostname: os.hostname(),
+  service: backupService,
+  jobs: backupJobs,
+  db,
+  config: { get: getConfig, credentialKeys: CREDENTIAL_KEYS, password: getAutoBackupPassword },
+  onChange: () => sendToRenderer('backup:changed'),
+  warnAboutFolder: showBackupFolderWarning,
+  logger,
+});
+
+function showBackupFolderWarning(problem: string) {
+  if (!Notification.isSupported()) return;
+  const toast = new Notification({
+    title: 'Backups aren’t reaching your folder',
+    body: `${problem} MeetMind still backs up on this computer.`,
+    icon: nativeImage.createFromPath(path.join(appRoot, 'assets/icons/icon.png')),
+  });
+  toast.on('click', () => focusMainWindow());
+  toast.on('failed', (_e, error) => logger.warn('Backup folder notification failed', { error }));
+  toast.show();
+}
 
 /** Deletes recordings older than the "Keep recordings" setting. Runs at startup and on request. */
 function runRetentionCleanup(reason: string) {
@@ -1333,7 +1369,7 @@ function logRendererError(report: RendererErrorReport) {
 // blank window; a recording runs in its own window and is not affected.
 async function handleMainWindowGiveUp(reason: string) {
   logger.error('Main window could not be repaired', { reason, recording: isRecording });
-  const canRestart = !isRecording && activePipelines === 0 && !backupJobs?.isRunning();
+  const canRestart = !isRecording && activePipelines === 0 && !backupJobs.isRunning();
   const { response } = await dialog.showMessageBox({
     type: 'error',
     title: 'MeetMind',
@@ -1362,7 +1398,7 @@ function showOpenDialog(options: OpenDialogOptions) {
 
 // Settings the renderer never writes through config:set: calendars hold credentials and change only
 // through calendar:*, the encrypted keys and the macOS switch only through secrets:*.
-const MAIN_ONLY_CONFIG = new Set<string>(['calendars', 'secrets', 'encryptKeysOnMac']);
+const MAIN_ONLY_CONFIG = new Set<string>(['calendars', 'secrets', 'encryptKeysOnMac', 'autoBackupFolder', BACKUP_PASSWORD_KEY]);
 
 /** Saves settings and puts the ones main acts on into effect. */
 function applyConfig(updates: Record<string, unknown>) {
@@ -1843,15 +1879,13 @@ function registerIpcHandlers() {
     }
   });
 
-  backupJobs = registerBackupIpc({
+  registerBackupIpc({
     service: backupService,
+    automatic: autoBackup,
+    jobs: backupJobs,
     getWindow: getMainWindow,
-    blockedBy: () => {
-      if (isRecording) return 'Stop the recording first.';
-      if (activePipelines > 0) return 'Wait until your meeting’s notes are finished.';
-      return null;
-    },
-    sendProgress: (progress) => sendToRenderer('backup:progress', progress),
+    saveFolder: (folder) => setConfig('autoBackupFolder', folder),
+    savePassword: (password) => setConfig(BACKUP_PASSWORD_KEY, password),
   });
 
   // ── Folder picker (shared) ─────────────────────────────────────────────────
@@ -2437,7 +2471,7 @@ app.whenReady().then(async () => {
       lastTrayUpdaterStatus = status;
       updateTrayMenu();
     },
-    isIdle: () => !backupJobs?.isRunning() && isIdleForUpdate({
+    isIdle: () => !backupJobs.isRunning() && isIdleForUpdate({
       isRecording,
       activePipelines,
       activeMeeting: meetingDetector.activeMeeting(),
@@ -2490,7 +2524,7 @@ app.whenReady().then(async () => {
       // After the cleanup, so it doesn't probe audio that is about to be deleted.
       backfillSessionDurations().catch((err) => {
         logger.error('Duration backfill failed', err);
-      });
+      }).finally(() => autoBackup.start());
     });
 
   // Windows may have had launch at login disabled from Task Manager; store what it really is.
@@ -2507,6 +2541,7 @@ app.whenReady().then(async () => {
     meetingDetector.handleResume();
     recheckOverlay();
     recheckMainWindow();
+    autoBackup.checkSoon();
   });
   nativeTheme.on('updated', () => setOverlayTheme(resolveEffectiveTheme(getConfig().theme || 'light')));
 
@@ -2531,7 +2566,8 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   app.isQuitting = true;
-  backupJobs?.cancel();
+  autoBackup.stop();
+  backupJobs.cancel();
   stopWebSocketServer();
   calendar.stopPoller();
   meetingDetector.stop();

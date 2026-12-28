@@ -24,7 +24,7 @@ import type {
   CalendarSource,
   CalendarUpdatePatch,
 } from './calendar';
-import type { BackupInfo, BackupOptions, BackupProgress, OpenedBackup, RestoreResult } from './backup';
+import type { AutoBackupStatus, BackupInfo, BackupOptions, BackupProgress, OpenedBackup, RestoreResult } from './backup';
 import type { OverlayMode, OverlayState } from './overlay';
 import type { ListedModel, ProviderDescriptors, ProviderListModelsInput, ProviderTestInput } from './providers';
 import type {
@@ -266,6 +266,19 @@ export interface IpcInvokeMap {
   'backup:restore': Handler<[options: { settings: boolean }], BackupOutcome<RestoreResult>>;
   'backup:cancel': Handler<[], void>;
   'backup:close': Handler<[], void>;
+  'backup:auto-status': Handler<[], AutoBackupStatus>;
+  /** "Back up now": a new automatic backup, and its copy in the chosen folder. */
+  'backup:auto-run': Handler<[], BackupOutcome<object>>;
+  /** Asks for the folder for second copies. Nothing is saved until `backup:set-folder`. */
+  'backup:choose-folder': Handler<[], BackupOutcome<{ path: string }>>;
+  /** Uses the folder just chosen and copies to it; an empty password leaves the copies readable. */
+  'backup:set-folder': Handler<[password: string], BackupOutcome<object>>;
+  /** Changes the password for new copies and makes one. */
+  'backup:set-folder-password': Handler<[password: string], BackupOutcome<object>>;
+  /** Stops copying; the copies already there stay. */
+  'backup:remove-folder': Handler<[], void>;
+  /** Deletes every automatic backup; `folderFailed` when the copies in the folder couldn't be. */
+  'backup:delete-auto': Handler<[], BackupOutcome<{ folderFailed: boolean }>>;
 
   // Dialogs and PDF
   'dialog:choose-folder': Handler<
@@ -424,6 +437,8 @@ export interface IpcEventMap {
   'calendar:meeting-starting': CalendarEvent;
   'calendar:changed': void;
   'backup:progress': BackupProgress;
+  /** The automatic backups, or how they are going, changed. */
+  'backup:changed': void;
   'llm:fallback-used': LlmFallbackNotice;
   'log:entry': LogEntry;
   'app:open-session': { sessionId: string };
@@ -531,6 +546,13 @@ export interface Meetmind {
     restore: Invoke<'backup:restore'>;
     cancel: Invoke<'backup:cancel'>;
     close: Invoke<'backup:close'>;
+    autoStatus: Invoke<'backup:auto-status'>;
+    autoRun: Invoke<'backup:auto-run'>;
+    chooseFolder: Invoke<'backup:choose-folder'>;
+    setFolder: Invoke<'backup:set-folder'>;
+    setFolderPassword: Invoke<'backup:set-folder-password'>;
+    removeFolder: Invoke<'backup:remove-folder'>;
+    deleteAuto: Invoke<'backup:delete-auto'>;
   };
   dialog: { chooseFolder: Invoke<'dialog:choose-folder'> };
   pdf: {

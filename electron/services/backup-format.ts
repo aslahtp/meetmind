@@ -28,11 +28,12 @@ interface SavedSettings {
   keys?: Record<string, unknown>;
 }
 
-// Settings that describe this computer, not the user. "Keep recordings" is one of them: restoring a
-// short period would delete audio at the next start, and restoring never deletes anything.
+// Settings that describe this computer, not the user. "Keep recordings" and the automatic backups are
+// among them: restoring a short period, or "Off", would delete audio or backups, or stop making them.
 const COMPUTER_SETTINGS = new Set<string>([
   'systemAudioDevice', 'micDevice', 'macCaptureStrategy', 'pdfExportDir', 'autoLaunch', 'websocketPort',
   'googleCloudStorageKeyPath', 'onboardingComplete', 'recordingRetentionDays',
+  'autoBackup', 'autoBackupKeepDays', 'autoBackupFolder',
 ] satisfies Array<keyof Config>);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
