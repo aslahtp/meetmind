@@ -26,7 +26,7 @@ Linux x64 that turns online meetings into written meeting notes. It:
    labeled transcript.
 3. Sends the transcript to the user's chosen LLM (one of 17: Google Gemini, Anthropic Claude, OpenAI, xAI Grok, Mistral, DeepSeek, Qwen, Kimi, GLM, MiniMax, Groq, OpenRouter, Together AI, Fireworks AI, a local Ollama or LM Studio server, or any OpenAI-compatible endpoint, with an optional cross-provider fallback) to produce structured meeting notes (executive
    summary, agenda, decisions, an action items table) as either structured JSON or Markdown.
-4. Stores everything locally in a SQLite database (via `sql.js`), and optionally exports a PDF,
+4. Stores everything locally in a SQLite database (via Electron's built-in `node:sqlite`), and optionally exports a PDF,
    copies Markdown, or syncs a formatted page to Notion.
 
 Three build artifacts come out of this one repository:
@@ -66,7 +66,7 @@ Three build artifacts come out of this one repository:
    Stage 3: electron/services/notion.ts         (optional, if configured)
         |
         v
- electron/db/sessions.ts (sql.js, persisted to meetmind.db)
+ electron/db/sessions.ts (node:sqlite, meetmind.db)
         |
         v
  renderer/app.tsx (Dashboard, NoteViewer, TranscriptViewer, Settings, LogsViewer)
@@ -185,7 +185,7 @@ grouped by feature:
 | `secrets` | `secrets:status`, `secrets:retry`, `secrets:set-mac-encryption` | Settings › System › Saved keys (section 6.2): whether keys are encrypted, asking the system again to unlock them, and the macOS switch |
 | `backup` | `backup:info`, `backup:create`, `backup:reveal`, `backup:choose`, `backup:unlock`, `backup:restore`, `backup:cancel`, `backup:close`; automatic backups: `backup:auto-status`, `backup:auto-run`, `backup:open-auto`, `backup:choose-folder`, `backup:set-folder`, `backup:set-folder-password`, `backup:remove-folder`, `backup:delete-auto` | Settings › Storage › Backup (section 6.4). Main shows the pickers and keeps the chosen file and folder, so the renderer never names a path; it opens an automatic backup by the id `backup:auto-status` lists |
 | `recording` | `recording:start/stop/pause/resume`, `audio:list-devices`, `audio:probe-device`, `audio:linux-status`, `audio:import-file` | Recording control and device enumeration (FFmpeg devices: DirectShow/WASAPI on Windows, PulseAudio sources on Linux; macOS returns an error). `audio:linux-status` returns the PulseAudio/PipeWire server, default output and input, and whether FFmpeg can record from it, for Settings › System › System audio |
-| `sessions` | `sessions:list`, `sessions:revision`, `session:get/delete/update-notes/rename/rename-speakers/remove-calendar-event/open-recording/waveform/audio-status/delete-recording/create-from-transcript` | Session CRUD; `rename` sets the title, the notes title and `meeting_title`. `rename-speakers` takes `{ label: name }` and rewrites the transcript and notes (section 5.4), refused while the meeting is being processed; `remove-calendar-event` forgets the matched calendar event (section 8). `audio-status` returns `{ available, deletedAt, source, bytes, format, busy }`, so the Audio tab shows the player with the file's format and size, "Recording deleted" or "No recording" (a pasted transcript has `source: 'transcript'`); `delete-recording` deletes that meeting's audio only (section 6.3), refused while it is being recorded or processed. `sessions:revision` is a counter bumped on every database write: the Dashboard and Meetings pages check it when they open and only re-read the full list (every transcript) when it changed. Every write also sends `sessions:changed` (writes within 30 ms are sent once; `db.onChange` in `sessions.ts`), and the renderer re-reads the list and the open meeting, so each status change shows at once on every screen; showing or focusing the window re-checks the revision too |
+| `sessions` | `sessions:list`, `sessions:revision`, `sessions:retry-saving`, `session:get/delete/update-notes/rename/rename-speakers/remove-calendar-event/open-recording/waveform/audio-status/delete-recording/create-from-transcript` | Session CRUD; `rename` sets the title, the notes title and `meeting_title`. `rename-speakers` takes `{ label: name }` and rewrites the transcript and notes (section 5.4), refused while the meeting is being processed; `remove-calendar-event` forgets the matched calendar event (section 8). `audio-status` returns `{ available, deletedAt, source, bytes, format, busy }`, so the Audio tab shows the player with the file's format and size, "Recording deleted" or "No recording" (a pasted transcript has `source: 'transcript'`); `delete-recording` deletes that meeting's audio only (section 6.3), refused while it is being recorded or processed. `sessions:revision` is a counter bumped on every database write: the Dashboard and Meetings pages check it when they open and only re-read the full list (every transcript) when it changed. Every write also sends `sessions:changed` (writes within 30 ms are sent once; `db.onChange` in `sessions.ts`), and the renderer re-reads the list and the open meeting, so each status change shows at once on every screen; showing or focusing the window re-checks the revision too. `sessions:retry-saving` tries again to write what couldn't be saved (section 6.1) |
 | `storage` | `storage:summary`, `storage:cleanup`, `storage:delete-all`, `storage:open-folder` | Settings › Storage (section 6.3): the recordings' count and size, plus what a "Keep recordings" period (saved, or passed in to preview) would delete; deleting old or all recordings' audio; opening the recordings folder |
 | `dialog` | `dialog:choose-folder` | Native folder picker |
 | `pdf` | `pdf:export`, `pdf:reveal`, `pdf:default-dir` | PDF export |
@@ -199,7 +199,7 @@ grouped by feature:
 | `permissions` | `permissions:status`, `permissions:request`, `permissions:open-settings` | macOS microphone and Screen & System Audio Recording status, prompts, and System Settings deep links (`not-applicable` elsewhere) |
 | `calendar` | `calendar:list/add/update/remove/reconnect/cancel-auth/events` | Calendar sources (Google accounts and ICS links, up to 5; returned redacted), Google sign-in, merged upcoming events with per-calendar errors |
 | `updater` | `updater:check/download/install/get-status` | Auto-update control |
-| `app` | `app:version`, `app:state`, `app:recovery-seen` | App version string; the recording, processing progress, notes preview, last page and any recovery notice (section 6) held by main, read by a newly created or reloaded window; `recovery-seen` clears that notice |
+| `app` | `app:version`, `app:state`, `app:recovery-seen` | App version string; the recording, processing progress, notes preview, last page any recovery notice and any saving problem (section 6) held by main, read by a newly created or reloaded window; `recovery-seen` clears that notice |
 | `ffmpeg` | `ffmpeg:check`, `ffmpeg:install`, `ffmpeg:onProgress` | FFmpeg presence check (`source`: bundled, installed or system) and runtime download |
 
 Event subscriptions go through a single `on(channel, callback)`, which returns an unsubscribe
@@ -207,7 +207,7 @@ function, with an explicit allowlist of valid channel names (`recording:started`
 `recording:error`, `recording:warning`, `recording:clock` (paused or resumed), `recording:levels` (live meter levels relayed from the
 capture window), `processing:progress`, `processing:complete`,
 `processing:error`, `processing:cancelled`, `notes:preview`, `ws:extension-connected`, `ws:recording-requested`,
-`sessions:changed`, `updater:status`, `calendar:meeting-starting`, `calendar:changed`,
+`sessions:changed`, `sessions:save-problem`, `updater:status`, `calendar:meeting-starting`, `calendar:changed`,
 `backup:progress`, `backup:changed`, `llm:fallback-used`, `log:entry`, `app:open-session`, `app:navigate` (macOS app menu, e.g.
 Settings… ⌘,)) so the renderer cannot subscribe to an arbitrary IPC channel. `log:entry` is only
 sent while something is subscribed to it (the preload sends `logs:subscribe`/`logs:unsubscribe`).
@@ -856,14 +856,40 @@ replaces manual edits. Regenerating the transcript drops the names, since the la
 
 ### 6.1 Sessions database (`electron/db/sessions.ts`)
 
-Uses `sql.js` (SQLite compiled to WebAssembly), held entirely in memory while the app runs, and
-rewritten to a single file, `<userData>/meetmind.db`, on every mutation: `db.export()`
-goes to a new file, is flushed to the disk and renamed over the old one (`writeFileAtomic()`), so a
-crash leaves the old version or the new one. At startup the file is checked (`PRAGMA quick_check`).
-A damaged or empty one is renamed to `meetmind-damaged-<time>.db`, never deleted, and
+Meetings live in one SQLite file, `<userData>/meetmind.db`, written with `node:sqlite`: the SQLite
+built into Electron's Node.js, so every platform gets the same version and nothing is compiled or
+shipped for it. Node 24 calls the module a release candidate, so `electron/db/sqlite.ts` is the only
+file that uses it. Up to 4.27.0 the app used `sql.js`, which kept the database in memory and rewrote
+the whole file on every change; it is now a development dependency that tests files in both directions.
+
+**Saving.** Each change writes one row. The connection runs with `journal_mode = TRUNCATE`
+(the journal is emptied after each save, as creating and deleting it is slow on Windows, and removed on close),
+`synchronous = FULL` and `fullfsync = ON` (macOS only: writes through the drive's cache), so a crash
+leaves the old version or the new one. WAL would be faster still, but keeps recent changes in a
+second file that older versions ignore, and doesn't work on network drives, where some computers keep the user folder.
+
+**A change that can't be saved** (disk full, another program holding the file for more than 500 ms,
+no permission) waits in the `unsaved` map in `sessions.ts`. Reads, the list and the count include it, so the
+app carries on as if it were saved. It is tried again before the next change, every 30 seconds, on
+quit, and by "Try again" in the band every page shows meanwhile (`SaveProblemBar.tsx`; a system
+notification when no window is visible). Waiting for the file blocks the main process, so once it is
+known to be in use, new changes go straight to `unsaved` and only the retries wait. An automatic update waits for it. Restoring a
+backup is the exception: it fails as a whole and changes nothing.
+
+**At startup** the file is checked (`open-database.ts`: not empty, `PRAGMA quick_check`). Only
+SQLite's "corrupt" and "not a database" errors count as damage. A file that is locked or can't be
+read is left alone, and MeetMind says so and closes.
+A damaged or empty one is renamed to `meetmind-damaged-<time>.db` with its journal, never deleted, and
 `electron/db/recovery.ts` fills a new database from the newest automatic backup that opens (section 6.4),
 adds recordings without a meeting as "Recovered recording", skips that start's recording clean-up and
-leaves a notice for the window (`recoveryNotice`, shown by `RecoveryDialog.tsx`). There is no migration system: the schema is defined
+leaves a notice for the window (`recoveryNotice`, shown by `RecoveryDialog.tsx`). The new file is built as
+`meetmind.db.new` and renamed when complete, so a crash in between recovers again next time.
+
+**Safety copy.** Before the first start of 4.27.1 or later opens an existing file, `safety-copy.ts`
+copies it to `meetmind-before-4.27.1.db`. The copy is deleted at the first start after 30 days, or
+with the automatic backups in Settings.
+
+There is no migration system: the schema is defined
 with `CREATE TABLE IF NOT EXISTS`, so schema evolution has so far meant additive columns only.
 
 ```sql
@@ -1220,7 +1246,7 @@ MeetMind ships no API keys or secrets of its own. Every key lives in the user's 
 
 ## 12. Package inventory
 
-From `package.json` (pnpm, Node 22.12+, Windows, macOS or Linux).
+From `package.json` (pnpm, Node 22.13+, Windows, macOS or Linux).
 
 ### 12.1 Runtime dependencies
 
@@ -1242,7 +1268,6 @@ From `package.json` (pnpm, Node 22.12+, Windows, macOS or Linux).
 | `remark-gfm` | ^4.0.1 | GitHub-flavored Markdown extensions (tables, task lists) for `react-markdown` |
 | `remend` | ^1.4.0 | Closes unterminated Markdown (bold, code, links) in the live notes preview |
 | `partial-json` | ^0.1.7 | Parses the incomplete JSON an LLM has streamed so far, for the live notes preview |
-| `sql.js` | ^1.14.2 | SQLite compiled to WASM, backs the sessions database |
 | `uuid` | ^10.0.0 | Session ID generation |
 | `yazl`, `yauzl` | ^3.3.1 / ^3.4.0 | Writing and reading backup files (zip, streamed) |
 | `ws` | ^8.21.3 | WebSocket server for the desktop <-> extension bridge |
@@ -1259,6 +1284,7 @@ From `package.json` (pnpm, Node 22.12+, Windows, macOS or Linux).
 | `typescript`, `typescript-eslint`, `tsx`, `@types/*` | | The whole codebase is TypeScript: `tsc` type-checks every folder (`pnpm run typecheck`) and compiles `electron/` to `dist/electron/` and `extension/` to `dist/extension/`; Vite/esbuild compiles the renderer and tests; `tsx` runs the build scripts. `typescript` stays on 6.0.x until typescript-eslint supports TypeScript 7 |
 | `tailwindcss`, `autoprefixer`, `postcss`, `@tailwindcss/typography` | | Styling pipeline |
 | `eslint`, `@eslint/js`, `eslint-plugin-react`, `eslint-plugin-react-hooks`, `globals` | | Linting (flat config, scoped per directory: `electron/`, `renderer/`, `extension/`, `scripts/`, `tests/`) |
+| `sql.js` | ^1.17.0 | Only in `tests/databaseCompat.test.ts`: checks that files written by versions up to 4.27.0 open, and that they can open ours |
 | `concurrently` | ^9.2.4 | Runs Vite + Electron together in `pnpm run dev` |
 | `playwright-core` | ^1.66.1 | Drives the app in the end-to-end test (`e2e/`); downloads no browser |
 | `cross-env` | ^7.0.3 | Cross-platform env var setting in npm scripts |
@@ -1543,7 +1569,11 @@ Current coverage is pure logic only:
 | `tests/secrets.test.ts` | Encrypting credentials: migrating plain ones, locked values never overwritten (`electron/utils/secrets.ts`) |
 | `tests/backup.test.ts` | Backup and restore: contents, passwords, damaged and unsafe files, cancelling, rolling back (`electron/services/backup*.ts`) |
 | `tests/sessionsImport.test.ts` | Adding and replacing restored meetings in a real database file in one write (`importSessions()`) |
-| `tests/databaseSafety.test.ts` | Saving by replacing the file, and spotting cut-off, empty and overwritten ones (`atomic-file.ts`, `open-database.ts`, `sessions.ts`) |
+| `tests/databaseSafety.test.ts` | Spotting cut-off, empty, overwritten, locked and linked meetings files and leftover journals, and replacing other files whole (`open-database.ts`, `sessions.ts`, `atomic-file.ts`) |
+| `tests/databaseCompat.test.ts` | Files written by `sql.js` open here and the other way round, with older columns and several scripts |
+| `tests/databaseUnsaved.test.ts` | Changes that can't be written are kept, shown, retried and saved (`sessions.ts`) |
+| `tests/databaseKill.test.ts` | Kills a process while it saves and checks what is left; `MEETMIND_KILLS=200` for a longer run |
+| `tests/safetyCopy.test.ts` | The 30-day copy from before 4.27.1 (`safety-copy.ts`) |
 | `tests/recovery.test.ts` | Choosing the backup to recover from and finding recordings without a meeting (`electron/db/recovery.ts`) |
 | `tests/autoBackup.test.ts` | When automatic backups are made and deleted, the second copy, its password, and a missing folder (`electron/services/auto-backup*.ts`) |
 | `tests/backupText.test.ts` | The backup and recovery wording, the schedule choices and the password check (`renderer/lib/backup.ts`) |

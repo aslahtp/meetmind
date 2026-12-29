@@ -1,24 +1,26 @@
 import path from 'path';
 import fs from 'fs';
 import { app } from 'electron';
-import type initSqlJs from 'sql.js';
-import type { NewSession, Notes, Session, SessionUpdate } from '../shared';
+import type { NewSession, Notes, SaveProblem, Session, SessionUpdate } from '../shared';
 import logger from '../utils/logger';
-import { writeFileAtomic } from '../utils/atomic-file';
+import { renameWithRetries } from '../utils/atomic-file';
 import { errorMessage } from '../utils/errors';
 import { sanitizePauses } from '../services/transcript-pauses';
 import { sanitizeCalendarEvent } from '../calendar/event-context';
 import { sanitizeNotes, sanitizeTranscript } from '../services/notes-sanitize';
 import { openDatabase } from './open-database';
+import { openFile, storageFailure, type Database, type Row, type SqlValue } from './sqlite';
 
-type SqlDatabase = initSqlJs.Database;
-type SqlValue = initSqlJs.SqlValue;
+let db: Database | null = null;
 
-let db: SqlDatabase | null = null;
-
+/** The meetings file itself: SQLite keeps its journal next to that, not next to a link to it. */
 function getDbPath() {
-  const userData = app.getPath('userData');
-  return path.join(userData, 'meetmind.db');
+  const file = path.join(app.getPath('userData'), 'meetmind.db');
+  try {
+    return fs.realpathSync(file);
+  } catch {
+    return file;   // a new one
+  }
 }
 
 // Bumped on every write, so the renderer can skip re-reading every session when nothing changed.
@@ -37,17 +39,8 @@ function onChange(listener: (revision: number) => void) {
   return () => changeListeners.delete(listener);
 }
 
-/** Returns the error when the file could not be written; the change is then only in memory. */
-function persist(): Error | null {
-  if (!db) return null;
-  let failure: Error | null = null;
+function changed() {
   revision += 1;
-  try {
-    writeFileAtomic(getDbPath(), db.export());
-  } catch (err) {
-    failure = err instanceof Error ? err : new Error(errorMessage(err));
-    logger.error('Failed to persist database', { error: errorMessage(err) });
-  }
   for (const listener of changeListeners) {
     try {
       listener(revision);
@@ -55,7 +48,100 @@ function persist(): Error | null {
       logger.warn('Database change listener failed', { error: errorMessage(err) });
     }
   }
-  return failure;
+}
+
+// ── Saving ────────────────────────────────────────────────────────────────────
+//
+// Every change is written at once. When the file can't be written (a full disk, another program
+// holding it), the change waits in `unsaved`, which every read takes into account, and is tried
+// again before the next change, every RETRY_MS and on quit.
+
+type Change = { kind: 'insert' | 'update'; values: Record<string, SqlValue> } | { kind: 'delete' };
+
+const RETRY_MS = 30_000;
+const unsaved = new Map<string, Change>();
+let problem: SaveProblem | null = null;
+let retryTimer: ReturnType<typeof setInterval> | null = null;
+const problemListeners = new Set<(problem: SaveProblem | null) => void>();
+
+function getSaveProblem() {
+  return problem;
+}
+
+/** Called when saving starts to fail, fails differently, or works again (null). */
+function onSaveProblem(listener: (problem: SaveProblem | null) => void) {
+  problemListeners.add(listener);
+  return () => problemListeners.delete(listener);
+}
+
+function setProblem(next: SaveProblem | null) {
+  if (next?.reason === problem?.reason) return;
+  problem = next;
+  if (retryTimer) clearInterval(retryTimer);
+  retryTimer = next ? setInterval(retrySaving, RETRY_MS) : null;
+  retryTimer?.unref();
+  for (const listener of problemListeners) listener(next);
+}
+
+/** What is left to write for a meeting after one more change to it. */
+function combine(before: Change | undefined, next: Change): Change {
+  if (!before || next.kind !== 'update') return next;
+  if (before.kind === 'delete') return before;
+  return { kind: before.kind, values: { ...before.values, ...next.values } };
+}
+
+function apply(d: Database, id: string, change: Change) {
+  if (change.kind === 'delete') {
+    d.run('DELETE FROM sessions WHERE id = ?', id);
+  } else if (change.kind === 'insert') {
+    const columns = Object.keys(change.values);
+    d.run(`INSERT INTO sessions (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, ...Object.values(change.values));
+  } else {
+    d.run(`UPDATE sessions SET ${Object.keys(change.values).map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, ...Object.values(change.values), id);
+  }
+}
+
+/** Writes what is waiting. Returns the error when the file can't be written; it then keeps waiting. */
+function flush({ wait = true } = {}): unknown {
+  const d = ensureDb();
+  if (unsaved.size === 0) return null;
+  try {
+    d.transaction(() => { for (const [id, change] of unsaved) apply(d, id, change); }, { wait });
+  } catch (err) {
+    const reason = storageFailure(err);
+    if (!reason) throw err;   // a mistake in the change itself: write() takes it back
+    if (problem?.reason !== reason) logger.error('A change could not be saved; trying again later', { reason, waiting: unsaved.size, error: errorMessage(err) });
+    setProblem({ reason });
+    return err;
+  }
+  if (problem) logger.info('Everything is saved again', { changes: unsaved.size });
+  unsaved.clear();
+  setProblem(null);
+  return null;
+}
+
+/** Tries again to write what couldn't be saved. True when nothing is waiting any more. */
+function retrySaving(): boolean {
+  try {
+    return flush() === null;
+  } catch (err) {
+    logger.error('Trying to save again failed', { error: errorMessage(err) });
+    return false;
+  }
+}
+
+function write(id: string, change: Change) {
+  const before = unsaved.get(id);
+  unsaved.set(id, combine(before, change));
+  try {
+    // Waiting for the file blocks the app, so once it is known to be in use, only retries wait.
+    flush({ wait: problem?.reason !== 'in-use' });
+  } catch (err) {
+    if (before) unsaved.set(id, before);
+    else unsaved.delete(id);
+    throw err;
+  }
+  changed();
 }
 
 /** Why the meetings file couldn't be used at startup. */
@@ -65,19 +151,55 @@ interface DatabaseProblem {
   setAside: string | null;
 }
 
+/** Moves an unusable file, and a journal that belongs to it, out of the way. */
+function setFileAside(file: string): string | null {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const setAside = path.join(path.dirname(file), `meetmind-damaged-${stamp}.db`);
+  let moved = false;
+  // The journal first: left next to a new meetings file, it would be applied to that one.
+  for (const suffix of ['-journal', '']) {
+    if (!fs.existsSync(file + suffix)) continue;
+    if (suffix && fs.statSync(file + suffix).size === 0) {
+      fs.rmSync(file + suffix);   // SQLite empties it after each save
+      continue;
+    }
+    renameWithRetries(file + suffix, setAside + suffix);
+    moved = suffix === '';
+  }
+  return moved ? setAside : null;
+}
+
 /**
- * Reads the database file, or null when there is none. An unusable one is moved aside, never
+ * Opens the database file, or null when there is none. An unusable one is moved aside, never
  * deleted. Throws when the file exists but can't be read, which says nothing about its contents.
  */
-function readDatabase(SQL: initSqlJs.SqlJsStatic, dbPath: string): { database: SqlDatabase | null; problem: DatabaseProblem | null } {
-  if (!fs.existsSync(dbPath)) return { database: null, problem: { reason: 'missing', setAside: null } };
-  const opened = openDatabase(SQL, fs.readFileSync(dbPath));
+function readDatabase(file: string): { database: Database | null; problem: DatabaseProblem | null } {
+  if (!fs.existsSync(file)) {
+    setFileAside(file);
+    return { database: null, problem: { reason: 'missing', setAside: null } };
+  }
+  const opened = openDatabase(file);
   if ('database' in opened) return { database: opened.database, problem: null };
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const setAside = path.join(path.dirname(dbPath), `meetmind-damaged-${stamp}.db`);
-  fs.renameSync(dbPath, setAside);
+  const setAside = setFileAside(file);
   logger.error('The meetings database is unusable and was set aside', { reason: opened.damage, detail: opened.detail, setAside });
   return { database: null, problem: { reason: opened.damage, setAside } };
+}
+
+/** A new file with these meetings, put in place only once it is complete. */
+function createDatabase(file: string, meetings: Session[]): Database {
+  const building = `${file}.new`;
+  for (const leftover of [building, `${building}-journal`]) fs.rmSync(leftover, { force: true });
+  const database = openFile(building);
+  try {
+    database.transaction(() => {
+      createTables(database);
+      for (const session of meetings) putRow(database, toRow(session));
+    });
+  } finally {
+    database.close();
+  }
+  renameWithRetries(building, file);
+  return openFile(file);
 }
 
 /**
@@ -86,16 +208,39 @@ function readDatabase(SQL: initSqlJs.SqlJsStatic, dbPath: string): { database: S
  * crash in between asks again next time. Resolves to the problem, or null when all was well.
  */
 async function initialize({ recover }: { recover?: (problem: DatabaseProblem) => Promise<Session[]> } = {}): Promise<DatabaseProblem | null> {
-  const initSql: typeof initSqlJs = require('sql.js');
-  const SQL = await initSql();
-  const dbPath = getDbPath();
+  close();
+  const file = getDbPath();
+  logger.info('Initializing SQLite database', { dbPath: file });
 
-  logger.info('Initializing SQLite database', { dbPath });
+  const { database: existing, problem: found } = readDatabase(file);
+  const recovered = found && recover ? await recover(found) : [];
+  if (existing) {
+    try {
+      existing.transaction(() => createTables(existing));
+    } catch (err) {
+      existing.close();
+      throw err;
+    }
+  }
+  db = existing ?? createDatabase(file, recovered);
+  changed();
 
-  const { database: existing, problem } = readDatabase(SQL, dbPath);
-  const database = existing ?? new SQL.Database();
-  const recovered = problem && recover ? await recover(problem) : [];
+  logger.info('Database initialized', { recovered: recovered.length });
+  return found;
+}
 
+/** Closes the file, after one more try to save what is waiting. */
+function close() {
+  if (!db) return;
+  if (!retrySaving()) logger.error('Closed with changes that could not be saved', { waiting: unsaved.size });
+  unsaved.clear();
+  setProblem(null);
+  db.close();
+  db = null;
+}
+
+/** Creates what is missing in a file from an older version, or in a new one. */
+function createTables(database: Database) {
   database.run(`
     CREATE TABLE IF NOT EXISTS sessions (
       id                TEXT PRIMARY KEY,
@@ -112,7 +257,7 @@ async function initialize({ recover }: { recover?: (problem: DatabaseProblem) =>
     )
   `);
   // Added in 4.0.0: why the last processing run failed (no migration system, so add if missing).
-  const cols = database.exec('PRAGMA table_info(sessions)')[0]?.values.map((r) => r[1]) || [];
+  const cols = database.all('PRAGMA table_info(sessions)').map((column) => column.name);
   if (!cols.includes('last_error')) database.run('ALTER TABLE sessions ADD COLUMN last_error TEXT');
   // Added in 4.10.0: the meeting's own title (detected tab, calendar, pasted title), kept over the LLM's.
   if (!cols.includes('meeting_title')) database.run('ALTER TABLE sessions ADD COLUMN meeting_title TEXT');
@@ -129,12 +274,6 @@ async function initialize({ recover }: { recover?: (problem: DatabaseProblem) =>
   if (!cols.includes('pauses')) database.run('ALTER TABLE sessions ADD COLUMN pauses TEXT');
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_started_at ON sessions(started_at DESC)`);
   database.run(`CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status)`);
-  for (const session of recovered) putRow(database, toRow(session));
-  db = database;
-  persist();
-
-  logger.info('Database initialized', { recovered: recovered.length });
-  return problem;
 }
 
 function ensureDb() {
@@ -145,42 +284,31 @@ function ensureDb() {
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
 function createSession(session: NewSession) {
-  const d = ensureDb();
-  d.run(
-    `INSERT INTO sessions (id, title, meeting_title, meeting_url, meeting_platform, started_at, audio_path, status, source)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      session.id,
-      session.title         || 'Untitled Meeting',
-      session.meeting_title || null,
-      session.meeting_url   || null,
-      session.meeting_platform || null,
-      session.started_at  || new Date().toISOString(),
-      session.audio_path  || null,
-      session.status      || 'recording',
-      session.source      || null,
-    ]
-  );
-  persist();
+  write(session.id, {
+    kind: 'insert',
+    values: {
+      id: session.id,
+      title: session.title || 'Untitled Meeting',
+      meeting_title: session.meeting_title || null,
+      meeting_url: session.meeting_url || null,
+      meeting_platform: session.meeting_platform || null,
+      started_at: session.started_at || new Date().toISOString(),
+      audio_path: session.audio_path || null,
+      status: session.status || 'recording',
+      source: session.source || null,
+    },
+  });
   return getSession(session.id);
 }
 
-function updateSession(id: string, updates: SessionUpdate) {
-  const d = ensureDb();
-  const allowed = ['title', 'meeting_title', 'meeting_url', 'started_at', 'ended_at', 'duration_seconds', 'audio_path', 'transcript', 'notes', 'notion_page_url', 'status', 'last_error', 'audio_deleted_at', 'calendar_event', 'pauses'];
-  const keys = Object.keys(updates).filter((k) => allowed.includes(k));
-  if (keys.length === 0) return;
+const UPDATABLE = new Set(['title', 'meeting_title', 'meeting_url', 'started_at', 'ended_at', 'duration_seconds', 'audio_path', 'transcript', 'notes', 'notion_page_url', 'status', 'last_error', 'audio_deleted_at', 'calendar_event', 'pauses']);
 
-  const setClause = keys.map((k) => `${k} = ?`).join(', ');
-  const values = keys.map((k) => (updates as Record<string, SqlValue>)[k]);
-  values.push(id);
-  d.run(`UPDATE sessions SET ${setClause} WHERE id = ?`, values);
-  persist();
+function updateSession(id: string, updates: SessionUpdate) {
+  const values = Object.fromEntries(Object.entries(updates).filter(([column]) => UPDATABLE.has(column))) as Record<string, SqlValue>;
+  if (Object.keys(values).length > 0) write(id, { kind: 'update', values });
 }
 
-type Row = Record<string, SqlValue>;
-
-function toRow(s: Session): Row {
+function toRow(s: Session): Record<string, SqlValue> {
   const json = (value: unknown) => (value == null ? null : JSON.stringify(value));
   return {
     id: s.id, title: s.title, meeting_title: s.meeting_title, meeting_url: s.meeting_url, meeting_platform: s.meeting_platform,
@@ -191,19 +319,22 @@ function toRow(s: Session): Row {
   };
 }
 
+/** The columns of a meeting that was just created, as the database fills them in. */
+const NEW_ROW: Row = {
+  id: '', title: 'Untitled Meeting', meeting_title: null, meeting_url: null, meeting_platform: null, started_at: null, ended_at: null,
+  duration_seconds: null, audio_path: null, transcript: null, notes: null, notion_page_url: null, status: 'recording',
+  last_error: null, audio_deleted_at: null, source: null, calendar_event: null, pauses: null,
+};
+
 /** Writes a whole meeting, in the place of the one with its id if there is one. */
-function putRow(d: SqlDatabase, row: Row) {
+function putRow(d: Database, row: Record<string, SqlValue>) {
   const columns = Object.keys(row);
-  d.run(`INSERT OR REPLACE INTO sessions (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, Object.values(row));
+  d.run(`INSERT OR REPLACE INTO sessions (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, ...Object.values(row));
 }
 
 /** Every column as it is stored, or null when there is no such meeting. */
-function rawRow(d: SqlDatabase, id: string): Row | null {
-  const stmt = d.prepare('SELECT * FROM sessions WHERE id = ?');
-  stmt.bind([id]);
-  const row = stmt.step() ? stmt.getAsObject() as Row : null;
-  stmt.free();
-  return row;
+function savedRow(d: Database, id: string): Row | null {
+  return d.get('SELECT * FROM sessions WHERE id = ?', id);
 }
 
 /**
@@ -212,74 +343,56 @@ function rawRow(d: SqlDatabase, id: string): Row | null {
  */
 function importSessions(added: Session[], replaced: Session[] = []) {
   const d = ensureDb();
-  const changes = [
-    ...added.map((session) => ({ session, before: rawRow(d, session.id) })).filter(({ before }) => !before),
-    ...replaced.map((session) => ({ session, before: rawRow(d, session.id) })).filter(({ before }) => before),
-  ];
-  d.run('BEGIN');
-  try {
-    // Columns a backup doesn't know, such as created_at, keep their value.
-    for (const { session, before } of changes) putRow(d, { ...before, ...toRow(session) });
-    d.run('COMMIT');
-  } catch (err) {
-    d.run('ROLLBACK');
-    throw err;
-  }
-  // The file is replaced whole or not at all, so only memory has to be put back.
-  const failure = persist();
-  if (!failure) return;
-  for (const { session, before } of changes) {
-    if (before) putRow(d, before);
-    else d.run('DELETE FROM sessions WHERE id = ?', [session.id]);
-  }
-  persist();
-  throw failure;
+  const failure = flush();
+  if (failure) throw failure;
+  d.transaction(() => {
+    for (const session of added) if (!savedRow(d, session.id)) putRow(d, toRow(session));
+    for (const session of replaced) {
+      const before = savedRow(d, session.id);
+      // Columns a backup doesn't know, such as created_at, keep their value.
+      if (before) putRow(d, { ...before, ...toRow(session) });
+    }
+  });
+  changed();
+}
+
+/** A saved row with the changes to it that are still waiting; null when there is no such meeting. */
+function currentRow(saved: Row | null, change: Change | undefined): Row | null {
+  if (!change) return saved;
+  if (change.kind === 'delete') return null;
+  const base = change.kind === 'insert' ? NEW_ROW : saved;
+  return base && { ...base, ...change.values as Row };
 }
 
 function getSession(id: string): Session | null {
-  const d = ensureDb();
-  const stmt = d.prepare('SELECT * FROM sessions WHERE id = ?');
-  stmt.bind([id]);
-  if (!stmt.step()) {
-    stmt.free();
-    return null;
-  }
-  const row = stmt.getAsObject();
-  stmt.free();
-  return deserializeSession(row);
+  return deserializeSession(currentRow(savedRow(ensureDb(), id), unsaved.get(id)));
+}
+
+function listRows(): Row[] {
+  const rows = ensureDb().all('SELECT * FROM sessions ORDER BY started_at DESC');
+  if (unsaved.size === 0) return rows;
+  const savedIds = new Set(rows.map((row) => row.id));
+  const inserted = [...unsaved].filter(([id]) => !savedIds.has(id)).map(([, change]) => currentRow(null, change));
+  return [...rows.map((row) => currentRow(row, unsaved.get(String(row.id)))), ...inserted]
+    .filter((row) => row !== null)
+    .sort((a, b) => String(b.started_at ?? '').localeCompare(String(a.started_at ?? ''), 'en'));
 }
 
 function listSessions({ limit = null, offset = 0 }: { limit?: number | null; offset?: number } = {}): Session[] {
-  const d = ensureDb();
-  let stmt: initSqlJs.Statement;
-  if (limit !== null) {
-    stmt = d.prepare('SELECT * FROM sessions ORDER BY started_at DESC LIMIT ? OFFSET ?');
-    stmt.bind([limit, offset]);
-  } else {
-    stmt = d.prepare('SELECT * FROM sessions ORDER BY started_at DESC');
-    stmt.bind([]);
-  }
-  const rows: initSqlJs.ParamsObject[] = [];
-  while (stmt.step()) {
-    rows.push(stmt.getAsObject());
-  }
-  stmt.free();
+  if (limit === null) return listRows().map((row) => deserializeSession(row));
+  const rows = unsaved.size > 0
+    ? listRows().slice(offset, offset + limit)
+    : ensureDb().all('SELECT * FROM sessions ORDER BY started_at DESC LIMIT ? OFFSET ?', limit, offset);
   return rows.map((row) => deserializeSession(row));
 }
 
 function deleteSession(id: string) {
-  const d = ensureDb();
-  d.run('DELETE FROM sessions WHERE id = ?', [id]);
-  persist();
+  write(id, { kind: 'delete' });
 }
 
 function getSessionCount() {
-  const d = ensureDb();
-  const stmt = d.prepare('SELECT COUNT(*) as count FROM sessions');
-  stmt.step();
-  const count = stmt.get()[0] as number;
-  stmt.free();
-  return count;
+  if (unsaved.size > 0) return listRows().length;
+  return Number(ensureDb().get('SELECT COUNT(*) AS count FROM sessions')?.count);
 }
 
 function getRecentSessions(limit = 5) {
@@ -291,17 +404,16 @@ function getRecentSessions(limit = 5) {
  * if they started more than 2 hours ago.
  */
 function markStaleRecordingSessionsAsError() {
-  const d = ensureDb();
   const cutoff = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-  d.run(`UPDATE sessions SET status = 'error' WHERE status = 'recording' AND started_at < ?`, [cutoff]);
-  persist();
+  const stale = ensureDb().all(`SELECT id FROM sessions WHERE status = 'recording' AND started_at < ?`, cutoff);
+  for (const { id } of stale) updateSession(String(id), { status: 'error' });
 }
 
 // ── Deserialization ───────────────────────────────────────────────────────────
 
-function deserializeSession(row: initSqlJs.ParamsObject): Session;
-function deserializeSession(row: null | undefined): null;
-function deserializeSession(row: initSqlJs.ParamsObject | null | undefined): Session | null {
+function deserializeSession(row: Row): Session;
+function deserializeSession(row: Row | null): Session | null;
+function deserializeSession(row: Row | null): Session | null {
   if (!row) return null;
   // The columns are Session's fields (transcript, notes, calendar_event and pauses stored as JSON text).
   return {
@@ -318,7 +430,7 @@ function sanitizeStoredTranscript(transcript: unknown) {
   return Array.isArray(transcript) ? sanitizeTranscript(transcript) : transcript;
 }
 
-function safeJsonParse<T>(value: SqlValue | undefined, fallback: T): T {
+function safeJsonParse<T>(value: Row[string] | undefined, fallback: T): T {
   if (!value) return fallback;
   try {
     return JSON.parse(String(value)) as T;
@@ -339,6 +451,10 @@ function computeDuration(session: Pick<Session, 'started_at' | 'ended_at'>) {
 export type { DatabaseProblem };
 export {
   initialize,
+  close,
+  retrySaving,
+  getSaveProblem,
+  onSaveProblem,
   createSession,
   importSessions,
   updateSession,

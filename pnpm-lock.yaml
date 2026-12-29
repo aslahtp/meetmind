@@ -238,9 +238,6 @@ importers:
       remend:
         specifier: ^1.5.1
         version: 1.5.1
-      sql.js:
-        specifier: ^1.17.0
-        version: 1.17.0
       uuid:
         specifier: ^14.0.0
         version: 14.0.3
@@ -335,6 +332,9 @@ importers:
       sharp:
         specifier: ^0.35.5
         version: 0.35.5(@types/node@24.19.4)
+      sql.js:
+        specifier: ^1.17.0
+        version: 1.17.0
       tailwindcss:
         specifier: ^3.4.19
         version: 3.4.19(tsx@4.23.15)

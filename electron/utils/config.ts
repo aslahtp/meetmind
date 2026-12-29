@@ -75,6 +75,8 @@ interface StoredConfig {
   autoBackupPassword?: string;
   /** What to tell the user about a recovery at startup; deleted once they have seen it. */
   recoveryNotice?: RecoveryNotice;
+  /** When db/safety-copy.ts ran for the first time. */
+  safetyCopyMadeAt?: string;
   // Kept by services/updater.ts.
   lastSeenVersion?: string;
   updateRelaunchHiddenAt?: number;

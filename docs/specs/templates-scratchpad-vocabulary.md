@@ -33,7 +33,7 @@
 
 ### Design
 - New `user_notes` column, saved by main shortly after typing stops and when the window closes. The window can be destroyed mid-recording, so the renderer must not hold the only copy.
-- Saving must not send `sessions:changed` for every pause in typing, because that makes the renderer read every meeting again. The database file is also rewritten on each change, so wait a few seconds between saves.
+- Saving must not send `sessions:changed` for every pause in typing, because that makes the renderer read every meeting again. Wait a few seconds between saves.
 - The prompt gets a block saying these are the user's own notes, to be used for emphasis and spelling and not reported as something said in the meeting.
 - Included in search, backup and PDF. Not sent to Notion unless a setting is turned on.
 - Settings and the changelog say that this text goes to the notes provider.

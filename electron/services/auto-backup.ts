@@ -52,6 +52,8 @@ interface AutoBackupDeps {
   onChange: () => void;
   /** Tells the user the folder has had no copy for a week. */
   warnAboutFolder: (problem: string) => void;
+  /** The copy from before 4.27.1 (db/safety-copy.ts) can hold deleted meetings too. */
+  deleteSafetyCopy: () => void;
   logger: { info(message: string, data?: unknown): void; warn(message: string, data?: unknown): void };
   now?: () => Date;
 }
@@ -73,7 +75,7 @@ function folderProblem(err: unknown): string {
   }
 }
 
-function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config, onChange, warnAboutFolder, logger, now = () => new Date() }: AutoBackupDeps) {
+function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config, onChange, warnAboutFolder, deleteSafetyCopy, logger, now = () => new Date() }: AutoBackupDeps) {
   let state: State | null = null;
   let problem: string | null = null;
   let folderFailure: string | null = null;
@@ -286,6 +288,7 @@ function createAutoBackup({ dir, appVersion, hostname, service, jobs, db, config
     };
     const outcome = await jobs.run('automatic', async () => {
       await removeFrom(dir);
+      deleteSafetyCopy();
       const folder = config.get().autoBackupFolder;
       let folderFailed = false;
       if (folder) {

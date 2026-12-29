@@ -39,6 +39,7 @@ import { registerBackupIpc } from './services/backup-ipc';
 import { createBackupJobs } from './services/backup-jobs';
 import { createAutoBackup } from './services/auto-backup';
 import { recoverMeetings } from './db/recovery';
+import { deleteSafetyCopy, keepSafetyCopy } from './db/safety-copy';
 import * as meetingDetector from './detection/meeting-detector';
 import { showOverlay, hideOverlay, destroyOverlay, recheckOverlay, setOverlayTheme, registerOverlayIpc } from './overlay/overlay-window';
 import { getPermissionStatus, requestPermission, openPermissionSettings } from './services/permissions';
@@ -272,6 +273,21 @@ db.onChange(() => {
     sessionsChangedTimer = null;
     sendToRenderer('sessions:changed', { revision: db.getRevision() });
   }, SESSIONS_CHANGED_DELAY_MS);
+});
+
+// A change that couldn't be written is kept in memory and tried again (db/sessions.ts). The window
+// says so on every page; without one on screen, a notification does.
+db.onSaveProblem((problem) => {
+  sendToRenderer('sessions:save-problem', problem);
+  if (!problem || isMainWindowVisible() || !Notification.isSupported()) return;
+  const toast = new Notification({
+    title: 'Your latest changes aren’t saved yet',
+    body: 'MeetMind keeps trying. Click to see what is wrong, and don’t quit until it is solved.',
+    icon: nativeImage.createFromPath(path.join(appRoot, 'assets/icons/icon.png')),
+  });
+  toast.on('click', () => focusMainWindow());
+  toast.on('failed', (_e, error) => logger.warn('Unsaved changes notification failed', { error }));
+  toast.show();
 });
 
 // The main window is disposable (window/main-window.ts): there may be none, or one still
@@ -1026,6 +1042,7 @@ const autoBackup = createAutoBackup({
   config: { get: getConfig, credentialKeys: CREDENTIAL_KEYS, password: getAutoBackupPassword },
   onChange: () => sendToRenderer('backup:changed'),
   warnAboutFolder: showBackupFolderWarning,
+  deleteSafetyCopy: () => deleteSafetyCopy(app.getPath('userData')),
   logger,
 });
 
@@ -1430,6 +1447,7 @@ function registerIpcHandlers() {
     notesPreview: currentNotesPreview,
     view: getViewState(),
     recovery: store.get('recoveryNotice') ?? null,
+    saveProblem: db.getSaveProblem(),
   }));
   ipc.handle('app:recovery-seen', () => { store.delete('recoveryNotice'); });
 
@@ -1672,6 +1690,7 @@ function registerIpcHandlers() {
   ipc.handle('sessions:list', () => db.listSessions());
   // Cheap check before sessions:list, which copies every transcript to the renderer.
   ipc.handle('sessions:revision', () => db.getRevision());
+  ipc.handle('sessions:retry-saving', () => db.retrySaving());
 
   ipc.handle('session:get', (_e, id) => db.getSession(id));
 
@@ -2365,6 +2384,11 @@ app.whenReady().then(async () => {
     logger.error('Could not encrypt saved keys; they stay as they were', { error: errorMessage(err) });
   }
 
+  keepSafetyCopy({
+    dir: app.getPath('userData'), logger,
+    madeAt: { get: () => store.get('safetyCopyMadeAt'), set: (at) => store.set('safetyCopyMadeAt', at) },
+  });
+
   // Show UI as early as possible — defer heavy recovery work.
   let recovered = false;
   try {
@@ -2493,7 +2517,7 @@ app.whenReady().then(async () => {
       lastTrayUpdaterStatus = status;
       updateTrayMenu();
     },
-    isIdle: () => !backupJobs.isRunning() && isIdleForUpdate({
+    isIdle: () => !backupJobs.isRunning() && !db.getSaveProblem() && isIdleForUpdate({
       isRecording,
       activePipelines,
       activeMeeting: meetingDetector.activeMeeting(),
@@ -2598,6 +2622,9 @@ app.on('before-quit', () => {
   destroyCapture();
   logger.info('MeetMind shutting down');
 });
+
+// Last of all, as the steps above can still save something.
+app.on('quit', () => { db.close(); });
 
 // ── Calendar Event Poller ─────────────────────────────────────────────────────
 

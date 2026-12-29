@@ -1,6 +1,6 @@
 {
   "name": "meetmind",
-  "version": "4.27.0",
+  "version": "4.27.1",
   "description": "Open-source AI meeting notes app for Windows, macOS and Linux: record Google Meet and Zoom calls, transcribe with Deepgram, AssemblyAI, OpenAI, ElevenLabs, Google, Azure, Sarvam AI, Groq and more, summarize with Gemini, Claude, OpenAI, Grok, DeepSeek, Qwen, OpenRouter, Ollama and more, and sync to Notion.",
   "keywords": [
     "ai-meeting-notes",
@@ -88,7 +88,6 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "remend": "^1.5.1",
-    "sql.js": "^1.17.0",
     "uuid": "^14.0.0",
     "ws": "^8.23.1",
     "yauzl": "^3.4.0",
@@ -122,6 +121,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "sharp": "^0.35.5",
+    "sql.js": "^1.17.0",
     "tailwindcss": "^3.4.19",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
