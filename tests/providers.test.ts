@@ -831,6 +831,12 @@ describe('config migration', () => {
     expect(firstRun.set.llmFallback).toEqual({ provider: 'claude', model: 'claude-sonnet-5-5' });
     expect(firstRun.set.modelMigrationVersion).toBe(2);
 
+    // Kimi K2.6, as the main model or the fallback, also for people already on the newest version.
+    expect(migrateProviderModels(
+      { llmModels: { kimi: 'kimi-k2.6' }, llmFallback: { provider: 'kimi', model: 'kimi-k2.6' }, modelMigrationVersion: 2 },
+      maps,
+    ).set).toEqual({ llmModels: { kimi: 'kimi-k3.2-flash' }, llmFallback: { provider: 'kimi', model: 'kimi-k3.2-flash' } });
+
     // v1 -> v2 migrates saved Latest-tab aliases once while preserving later Custom choices.
     const fromV1 = migrateProviderModels(
       {

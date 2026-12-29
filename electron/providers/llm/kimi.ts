@@ -12,7 +12,7 @@ export default createOpenAICompatibleLLM(
     badge: 'K3.1',
     icon: 'kimi',
     group: 'open-weight',
-    pricing: 'Pay-per-token, from $2 / $10 per 1M tokens (K3.1 Pro)',
+    pricing: 'Pay-per-token, from $0.30 / $1.20 per 1M tokens (K3.2 Flash)',
     description: "Moonshot AI's Kimi reasoning models, known for long-document work (1M context).",
     credentials: [
       {
@@ -33,7 +33,7 @@ export default createOpenAICompatibleLLM(
         ['low', 'Low (fastest)'],
         ['high', 'High'],
         ['max', 'Max (deepest reasoning)'],
-      ], 'How long Kimi thinks before writing. Auto uses the model default (Max).'),
+      ], 'How long Kimi thinks before writing. Auto uses High for K3.2 Flash, as Kimi recommends, and the model default (Max) for the others.'),
     ],
     guide: [
       { text: 'Go to the Kimi platform', url: 'https://platform.moonshot.ai/console/api-keys' },
@@ -43,14 +43,17 @@ export default createOpenAICompatibleLLM(
     models: [
       { id: 'kimi-k3.1-pro', name: 'Kimi K3.1 Pro', badge: 'Default', description: "Moonshot's flagship reasoning model for long-horizon knowledge work (1M context)." },
       { id: 'kimi-k3.1-pro-highspeed', name: 'Kimi K3.1 Pro Highspeed', badge: 'Fast', description: 'The same model served faster, at twice the price.' },
+      { id: 'kimi-k3.2-flash', name: 'Kimi K3.2 Flash', badge: 'Low cost', description: 'Fast model for everyday work, at a fraction of the price (1M context).' },
       { id: 'kimi-k3', name: 'Kimi K3', badge: 'Previous', description: 'Earlier K3 reasoning model (1M context).' },
-    ],
-    olderModels: [
-      { id: 'kimi-k2.6', name: 'Kimi K2.6', badge: 'Retiring', description: 'K2 model (256K context); existing users only, retiring end of December 2026.' },
     ],
     defaultModel: 'kimi-k3.1-pro',
     allowCustomModel: true,
-    _deprecatedModels: { 'kimi-k2.5': 'kimi-k3.1-pro', 'kimi-k2-0905-preview': 'kimi-k3.1-pro', 'kimi-k2-turbo-preview': 'kimi-k3.1-pro-highspeed' },
+    _deprecatedModels: {
+      'kimi-k2.6': 'kimi-k3.2-flash',   // retired end of December 2026; the others cost more than it did
+      'kimi-k2.5': 'kimi-k3.1-pro',
+      'kimi-k2-0905-preview': 'kimi-k3.1-pro',
+      'kimi-k2-turbo-preview': 'kimi-k3.1-pro-highspeed',
+    },
   },
   {
     label: 'Kimi',
@@ -60,7 +63,9 @@ export default createOpenAICompatibleLLM(
     temperature: (model) => (model.startsWith('kimi-k3') ? undefined : 0.3),
     extraBody: (model, config, purpose) => {
       if (purpose === 'test' || !model.startsWith('kimi-k3')) return {};
-      const effort = selectedValue(config, 'moonshotReasoningEffort', ['low', 'high', 'max']);
+      // Flash defaults to Max, where Kimi says it overthinks; it recommends High for everyday work.
+      const effort = selectedValue(config, 'moonshotReasoningEffort', ['low', 'high', 'max'])
+        ?? (model === 'kimi-k3.2-flash' ? 'high' : undefined);
       return effort ? { reasoning_effort: effort } : {};
     },
     listModels: true,
