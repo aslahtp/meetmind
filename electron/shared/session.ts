@@ -225,3 +225,8 @@ export interface SessionAudioStatus {
   /** The meeting is being recorded or processed, so its audio can't be deleted now. */
   busy: boolean;
 }
+
+/** Why changes to the meetings are not on the disk yet. They are kept and tried again. */
+export interface SaveProblem {
+  reason: 'full' | 'in-use' | 'no-access' | 'other';
+}

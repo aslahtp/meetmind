@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Session } from '../electron/shared';
+import { openFile } from '../electron/db/sqlite';
 
 const dir = vi.hoisted(() => ({ path: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => dir.path, getAppPath: () => process.cwd(), isPackaged: false } }));
@@ -14,7 +15,10 @@ beforeAll(async () => {
   db = await import('../electron/db/sessions');
   await db.initialize();
 });
-afterAll(() => { fs.rmSync(dir.path, { recursive: true, force: true }); });
+afterAll(() => {
+  db.close();
+  fs.rmSync(dir.path, { recursive: true, force: true });
+});
 
 const restored: Session = {
   id: 'old-1', title: 'Restored', meeting_title: 'Weekly', meeting_url: null, meeting_platform: 'meet', started_at: '2026-11-01T10:00:00.000Z',
@@ -36,12 +40,13 @@ it('replaces a meeting in place, and leaves out one that isn’t here', () => {
   expect(db.getSession('gone')).toBeNull();
 });
 
-it('puts everything back when the file can’t be written', () => {
-  const write = vi.spyOn(fs, 'writeFileSync').mockImplementationOnce(() => { throw new Error('disk full'); });
+it('changes nothing when the file can’t be written', () => {
+  const other = openFile(path.join(dir.path, 'meetmind.db'));
+  other.run('BEGIN EXCLUSIVE');
   try {
-    expect(() => db.importSessions([{ ...restored, id: 'old-2' }], [{ ...restored, title: 'Never saved', notes: null }])).toThrow('disk full');
+    expect(() => db.importSessions([{ ...restored, id: 'old-2' }], [{ ...restored, title: 'Never saved', notes: null }])).toThrow('locked');
   } finally {
-    write.mockRestore();
+    other.close();
   }
   expect(db.getSession('old-2')).toBeNull();
   expect(db.getSession('old-1')).toEqual({ ...restored, title: 'Older version' });

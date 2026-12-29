@@ -11,7 +11,7 @@ const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 const pause = (ms: number) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
-function renameWithRetries(from: string, to: string) {
+export function renameWithRetries(from: string, to: string) {
   for (const delay of [...RETRY_DELAYS_MS, null]) {
     try {
       fs.renameSync(from, to);

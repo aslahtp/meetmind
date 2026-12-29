@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NewSession, Session } from '../electron/shared';
+import { openFile } from '../electron/db/sqlite';
 import { writeFileAtomic } from '../electron/utils/atomic-file';
 
 const dir = vi.hoisted(() => ({ path: '' }));
@@ -11,9 +12,13 @@ vi.mock('../electron/utils/logger', () => ({ default: { info() {}, warn() {}, er
 
 const failure = (code: string) => Object.assign(new Error(code), { code });
 
+let current: typeof import('../electron/db/sessions') | null = null;
+
 beforeEach(() => { dir.path = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-safe-')); });
 afterEach(() => {
   vi.restoreAllMocks();
+  current?.close();   // Windows can't delete an open file
+  current = null;
   fs.rmSync(dir.path, { recursive: true, force: true });
 });
 
@@ -55,8 +60,9 @@ describe('the meetings file at startup', () => {
 
   /** A new start of the app. */
   async function start(options?: Parameters<typeof import('../electron/db/sessions').initialize>[0]) {
+    current?.close();
     vi.resetModules();
-    const db = await import('../electron/db/sessions');
+    const db = current = await import('../electron/db/sessions');
     return { db, problem: await db.initialize(options) };
   }
 
@@ -112,12 +118,73 @@ describe('the meetings file at startup', () => {
     expect(problem).toEqual({ reason: 'missing', setAside: null });
   });
 
-  it('is left alone when it can’t be read', async () => {
+  it('is left alone while another program has it locked', async () => {
     const good = await withMeetings(2);
-    vi.spyOn(fs, 'readFileSync').mockImplementationOnce(() => { throw failure('EACCES'); });
-    await expect(start({ recover: async () => [] })).rejects.toThrow('EACCES');
-    vi.restoreAllMocks();
+    const other = openFile(dbFile());
+    other.run('BEGIN EXCLUSIVE');
+    await expect(start({ recover: async () => [] })).rejects.toThrow('locked');
+    other.close();
     expect(names()).toEqual(['meetmind.db']);
     expect(fs.readFileSync(dbFile()).equals(good)).toBe(true);
+    expect((await start()).db.getSessionCount()).toBe(2);
+  });
+
+  // An administrator can read every file, and Windows has no such permission bits.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is left alone when MeetMind may not read it', async () => {
+    await withMeetings(2);
+    fs.chmodSync(dbFile(), 0);
+    await expect(start({ recover: async () => [] })).rejects.toThrow();
+    fs.chmodSync(dbFile(), 0o600);
+    expect(names()).toEqual(['meetmind.db']);
+    expect((await start()).db.getSessionCount()).toBe(2);
+  });
+
+  it('never gets the journal of a file that is gone or was set aside', async () => {
+    const good = await withMeetings(2);
+    for (const rest of [null, good.subarray(0, good.length >> 1)]) {
+      for (const file of names()) fs.rmSync(path.join(dir.path, file));
+      if (rest) fs.writeFileSync(dbFile(), rest);
+      fs.writeFileSync(`${dbFile()}-journal`, 'not a journal');
+      await start();
+      const { db, problem } = await start();
+      expect(problem).toBeNull();
+      expect(db.getSessionCount()).toBe(0);
+      expect(names()).not.toContain('meetmind.db-journal');
+      if (!rest) expect(names()).toEqual([expect.stringMatching(/^meetmind-damaged-.*-journal$/), 'meetmind.db']);
+    }
+  });
+
+  it('puts back the last save when a crash left a journal behind', async () => {
+    const good = await withMeetings(30);
+    // What a crash halfway through a save leaves: the file partly changed, and the journal to undo it.
+    const other = openFile(dbFile());
+    other.run('PRAGMA cache_size = 1');
+    other.run('BEGIN');
+    other.run("UPDATE sessions SET title = 'Half saved', transcript = transcript || transcript");
+    const crashed = ['', '-journal'].map((suffix) => fs.readFileSync(dbFile() + suffix));
+    other.run('ROLLBACK');
+    other.close();
+    expect(crashed[0].equals(good)).toBe(false);
+    fs.writeFileSync(dbFile(), crashed[0]);
+    fs.writeFileSync(`${dbFile()}-journal`, crashed[1]);
+    const { db, problem } = await start();
+    expect(problem).toBeNull();
+    expect(db.listSessions().map((s) => s.title).filter((title) => !/^Meeting \d+$/.test(title))).toEqual([]);
+    expect(db.getSessionCount()).toBe(30);
+    expect(names()).toEqual(['meetmind.db']);
+  });
+
+  it.skipIf(process.platform === 'win32')('can be a link to a file elsewhere', async () => {
+    await withMeetings(1);
+    fs.mkdirSync(path.join(dir.path, 'elsewhere'));
+    const real = path.join(dir.path, 'elsewhere', 'real.db');
+    fs.renameSync(dbFile(), real);
+    fs.symlinkSync(real, dbFile());
+    const { db } = await start();
+    db.updateSession('m0', { title: 'Changed' });
+    fs.writeFileSync(real, '');
+    await start({ recover: async () => [] });
+    expect(fs.lstatSync(dbFile()).isSymbolicLink()).toBe(true);
+    expect((await start()).db.getSessionCount()).toBe(0);
   });
 });
