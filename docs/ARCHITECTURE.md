@@ -93,7 +93,7 @@ vite.config.ts         Renderer build config
 vitest.config.ts      Test runner config (separate root from vite.config.ts)
 tsconfig.base.json     Shared TypeScript options (strict); each folder has its own tsconfig.json
 eslint.config.mjs      Flat ESLint config, scoped per directory
-pnpm-workspace.yaml    pnpm settings (hoisted node_modules, supportedArchitectures, allowBuilds, minimumReleaseAge)
+pnpm-workspace.yaml    pnpm settings (hoisted node_modules, supportedArchitectures, allowBuilds, minimumReleaseAge, trustPolicy)
 ```
 
 ---
@@ -1303,7 +1303,11 @@ that reinstall replaces `node_modules/electron` out from under a currently-runni
 `minimumReleaseAge: 1440` is a supply-chain guard: pnpm refuses to install a package version
 published less than 24 hours ago (Dependabot has its own separate 7-day cooldown in
 `.github/dependabot.yml`); this setting is not to be removed, only temporarily excepted via
-`minimumReleaseAgeExclude` for an urgent security fix.
+`minimumReleaseAgeExclude` for an urgent security fix. `trustPolicy: no-downgrade` refuses a version
+published with weaker proof of origin than an earlier version of the same package, which is how a
+stolen maintainer account usually shows; the exceptions, each an exact version, are in
+`trustPolicyExclude`. `blockExoticSubdeps` keeps indirect packages from coming from git or a plain
+URL. pnpm checks every lockfile entry against the age and trust rules on install, in CI too.
 
 ---
 
@@ -1367,7 +1371,7 @@ published less than 24 hours ago (Dependabot has its own separate 7-day cooldown
   full ruleset.
 - **Dependency hygiene**: `pnpm audit --prod --audit-level high` runs in CI; Dependabot opens
   grouped weekly minor/patch PRs and monthly action updates, each with a 7-day cooldown on top of
-  pnpm's own 24-hour `minimumReleaseAge`; `.github/CODEOWNERS` requires maintainer review on
+  pnpm's own 24-hour `minimumReleaseAge` and `trustPolicy: no-downgrade`; `.github/CODEOWNERS` requires maintainer review on
   workflow, dependency, build, and updater files specifically.
 
 ---
