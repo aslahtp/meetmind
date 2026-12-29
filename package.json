@@ -67,7 +67,7 @@
     "generate-icons": "tsx scripts/generate-icons.ts",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json && tsc -p electron/tsconfig.json && tsc -p renderer/tsconfig.json && tsc -p tests/tsconfig.json && tsc -p e2e/tsconfig.json && tsc -p scripts/tsconfig.json && tsc -p extension/tsconfig.json",
-    "test": "vitest run",
+    "test": "tsx scripts/bench-saving.ts && vitest run",
     "test:watch": "vitest",
     "test:e2e": "vitest run --config e2e/vitest.config.ts"
   },
