@@ -39,6 +39,7 @@ import { registerBackupIpc } from './services/backup-ipc';
 import { createBackupJobs } from './services/backup-jobs';
 import { createAutoBackup } from './services/auto-backup';
 import { recoverMeetings } from './db/recovery';
+import { deleteSafetyCopy, keepSafetyCopy } from './db/safety-copy';
 import * as meetingDetector from './detection/meeting-detector';
 import { showOverlay, hideOverlay, destroyOverlay, recheckOverlay, setOverlayTheme, registerOverlayIpc } from './overlay/overlay-window';
 import { getPermissionStatus, requestPermission, openPermissionSettings } from './services/permissions';
@@ -1041,6 +1042,7 @@ const autoBackup = createAutoBackup({
   config: { get: getConfig, credentialKeys: CREDENTIAL_KEYS, password: getAutoBackupPassword },
   onChange: () => sendToRenderer('backup:changed'),
   warnAboutFolder: showBackupFolderWarning,
+  deleteSafetyCopy: () => deleteSafetyCopy(app.getPath('userData')),
   logger,
 });
 
@@ -2381,6 +2383,11 @@ app.whenReady().then(async () => {
   } catch (err) {
     logger.error('Could not encrypt saved keys; they stay as they were', { error: errorMessage(err) });
   }
+
+  keepSafetyCopy({
+    dir: app.getPath('userData'), logger,
+    madeAt: { get: () => store.get('safetyCopyMadeAt'), set: (at) => store.set('safetyCopyMadeAt', at) },
+  });
 
   // Show UI as early as possible — defer heavy recovery work.
   let recovered = false;

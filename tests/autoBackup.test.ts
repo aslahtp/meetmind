@@ -103,6 +103,7 @@ describe('automatic backups', () => {
       blocked: null as string | null,
       config: { theme: 'light', autoBackup: 'daily', autoBackupKeepDays: 30, autoBackupFolder: more.folder ?? '', geminiApiKey: 'SECRET-gemini', calendars: [] } as Record<string, unknown>,
       warnAboutFolder: vi.fn(),
+      deleteSafetyCopy: vi.fn(),
     };
     const backups = createBackupService({
       getRecordingsDir: () => path.join(root, label),
@@ -117,7 +118,7 @@ describe('automatic backups', () => {
       jobs: createBackupJobs({ blockedBy: () => data.blocked, sendProgress: () => {}, logger: { error() {} } }),
       db: { listSessions: () => data.meetings, getRevision: () => data.revision, getSessionCount: () => data.meetings.length },
       config: { get: () => data.config as unknown as Config, credentialKeys: CREDENTIALS, password: () => data.password },
-      onChange: () => {}, warnAboutFolder: data.warnAboutFolder, logger: { info() {}, warn() {} }, now: () => now,
+      onChange: () => {}, warnAboutFolder: data.warnAboutFolder, deleteSafetyCopy: data.deleteSafetyCopy, logger: { info() {}, warn() {} }, now: () => now,
     });
     const files = () => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((file) => file !== 'state.json').sort() : []);
     return Object.assign(data, {
@@ -241,6 +242,7 @@ describe('automatic backups', () => {
       expect(newestFirst(fs.readdirSync(path.join(folder, place))), 'the old copy expired').toHaveLength(1);
     }
     expect(await one.service.deleteAll()).toMatchObject({ success: true, folderFailed: false });
+    expect(one.deleteSafetyCopy).toHaveBeenCalledOnce();
     await two.service.deleteAll();
     expect(one.files()).toEqual([]);
     expect(fs.readdirSync(mine).sort()).toEqual(['MeetMind-backup-2025-01-01.zip', 'notes.txt']);

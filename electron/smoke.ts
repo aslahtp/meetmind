@@ -115,8 +115,8 @@ app.whenReady().then(async () => {
     return { sessions: db.listSessions().length };
   });
 
-  // Swapping a file behaves differently per system, so: save over the meetings file, back it up,
-  // damage it, and start again from the backup, as the app does.
+  // Locking, flushing and swapping files behave differently per system, so: save many times, back up,
+  // damage the meetings file, and start again from the backup, as the app does.
   await check('save-and-recover', async () => {
     const db: typeof import('./db/sessions') = require('./db/sessions');
     const { createBackupService }: typeof import('./services/backup') = require('./services/backup');
@@ -126,7 +126,7 @@ app.whenReady().then(async () => {
     const startedAt = Date.now();
     for (let i = 1; i <= 20; i++) db.updateSession('smoke', { title: `Smoke test ${i}` });
     const saveMs = (Date.now() - startedAt) / 20;
-    if (fs.existsSync(`${file}.tmp`)) throw new Error('a temporary file was left behind');
+    if (db.getSaveProblem()) throw new Error(`could not save: ${db.getSaveProblem()?.reason}`);
 
     const service = createBackupService({
       getRecordingsDir: () => path.join(profile, 'recordings'),
@@ -149,7 +149,10 @@ app.whenReady().then(async () => {
     if (await db.initialize()) throw new Error('the recovered file does not open');
     if (db.getSession('smoke')?.title !== 'Smoke test 20') throw new Error('the meeting did not come back');
     db.deleteSession('smoke');
-    return { saveMs };
+    db.close();
+    const left = fs.readdirSync(profile).filter((name) => /^meetmind\.db./.test(name));
+    if (left.length > 0) throw new Error(`files left behind: ${left.join(', ')}`);
+    return { saveMs, sqlite: process.versions.sqlite };
   });
 
   const { locate }: typeof import('./audio/ffmpeg-path') = require('./audio/ffmpeg-path');
