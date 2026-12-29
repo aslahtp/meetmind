@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NewSession, SaveProblem, Session } from '../electron/shared';
-import { openFile, type Database } from '../electron/db/sqlite';
 import { describeSaveProblem } from '../renderer/lib/saveProblem';
 
 const dir = vi.hoisted(() => ({ path: '' }));
@@ -21,9 +21,9 @@ const file = () => path.join(dir.path, 'meetmind.db');
 
 /** What another start of the app would find. */
 function onDisk() {
-  const other = openFile(file());
+  const other = new DatabaseSync(file());
   try {
-    return other.all('SELECT id, title, status, transcript FROM sessions ORDER BY id').map((row) => ({ ...row }));
+    return other.prepare('SELECT id, title, status, transcript FROM sessions ORDER BY id').all().map((row) => ({ ...row }));
   } finally {
     other.close();
   }
@@ -47,10 +47,10 @@ afterEach(() => {
 });
 
 describe('while another program has the file locked', () => {
-  let other: Database;
+  let other: DatabaseSync;
   beforeEach(() => {
-    other = openFile(file());
-    other.run('BEGIN IMMEDIATE');   // it may still be read, as with most tools
+    other = new DatabaseSync(file());
+    other.exec('BEGIN IMMEDIATE');   // it may still be read, as with most tools
   });
 
   it('keeps every kind of change, shows it, and saves it once the file is free', () => {
@@ -76,7 +76,7 @@ describe('while another program has the file locked', () => {
     expect(db.getSaveProblem()).toEqual({ reason: 'in-use' });
     expect(db.retrySaving()).toBe(false);
 
-    other.run('ROLLBACK');
+    other.exec('ROLLBACK');
     expect(onDisk().map((row) => row.title)).toEqual(['A', 'B']);
     vi.advanceTimersByTime(30_000);
     expect(reported).toEqual([{ reason: 'in-use' }, null]);
@@ -87,12 +87,12 @@ describe('while another program has the file locked', () => {
 
   it('saves on the next change, and on quit', () => {
     db.updateSession('a', { title: 'A2' });
-    other.run('ROLLBACK');
+    other.exec('ROLLBACK');
     db.updateSession('b', { title: 'B2' });
     expect(onDisk().map((row) => row.title)).toEqual(['A2', 'B2']);
-    other.run('BEGIN IMMEDIATE');
+    other.exec('BEGIN IMMEDIATE');
     db.updateSession('a', { title: 'A3' });
-    other.run('ROLLBACK');
+    other.exec('ROLLBACK');
     db.close();
     expect(onDisk().map((row) => row.title)).toEqual(['A3', 'B2']);
     other.close();

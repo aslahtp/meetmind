@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Session } from '../electron/shared';
-import { openFile } from '../electron/db/sqlite';
 
 const dir = vi.hoisted(() => ({ path: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => dir.path, getAppPath: () => process.cwd(), isPackaged: false } }));
@@ -41,8 +41,8 @@ it('replaces a meeting in place, and leaves out one that isn’t here', () => {
 });
 
 it('changes nothing when the file can’t be written', () => {
-  const other = openFile(path.join(dir.path, 'meetmind.db'));
-  other.run('BEGIN EXCLUSIVE');
+  const other = new DatabaseSync(path.join(dir.path, 'meetmind.db'));
+  other.exec('BEGIN EXCLUSIVE');
   try {
     expect(() => db.importSessions([{ ...restored, id: 'old-2' }], [{ ...restored, title: 'Never saved', notes: null }])).toThrow('locked');
   } finally {
