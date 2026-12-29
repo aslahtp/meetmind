@@ -9,6 +9,10 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.{ts,tsx}'],
     environment: 'node',
+    // Tests that save meetings or backups wait for the disk to confirm each write. On a busy CI
+    // machine that once took over 6 seconds, past Vitest's 5-second default, with nothing broken.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     env: {
       // Main-process modules `require('electron')`, which in plain Node returns the binary's path.
       // Since Electron 42 that call first downloads the ~100 MB binary if it isn't installed (a
