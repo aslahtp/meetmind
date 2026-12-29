@@ -44,7 +44,7 @@ it('never loses a confirmed save or half saves one', async () => {
     db.close();
     for (let i = 0; i < KILLS; i++) {
       const confirmed = await saveUntilKilled(file);
-      if (fs.existsSync(`${file}-journal`)) interrupted += 1;
+      if (fs.statSync(`${file}-journal`, { throwIfNoEntry: false })?.size) interrupted += 1;
       const opened = openDatabase(file);
       if (!('database' in opened)) throw new Error(`kill ${i}: ${opened.detail}`);
       const rows = opened.database.all('SELECT n, text FROM meetings');

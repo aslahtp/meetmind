@@ -55,7 +55,8 @@ describe('replacing a file', () => {
 
 describe('the meetings file at startup', () => {
   const dbFile = () => path.join(dir.path, 'meetmind.db');
-  const names = () => fs.readdirSync(dir.path).sort();
+  /** Without the empty journal SQLite keeps while the file is open. */
+  const names = () => fs.readdirSync(dir.path).filter((name) => name !== 'meetmind.db-journal' || fs.statSync(path.join(dir.path, name)).size > 0).sort();
   const text = 'We should look at the pricing page again. '.repeat(200);
 
   /** A new start of the app. */
@@ -68,20 +69,22 @@ describe('the meetings file at startup', () => {
 
   function removeFiles() {
     current?.close();   // Windows doesn't delete a file that is open
-    for (const file of names()) fs.rmSync(path.join(dir.path, file));
+    for (const file of fs.readdirSync(dir.path)) fs.rmSync(path.join(dir.path, file));
   }
 
   async function withMeetings(count = 40) {
     const { db } = await start();
-    for (let i = 0; i < count; i++) {
-      db.createSession({ id: `m${i}`, title: `Meeting ${i}` } as NewSession);
-      db.updateSession(`m${i}`, { transcript: JSON.stringify([{ speaker: 'A', text, start: 0, end: 1 }]) });
-    }
+    db.createSession({ id: 'm0', title: 'Meeting 0' } as NewSession);
+    db.updateSession('m0', { transcript: JSON.stringify([{ speaker: 'A', text, start: 0, end: 1 }]) });
+    const first = db.getSession('m0') as Session;
+    db.importSessions(Array.from({ length: count - 1 }, (_, i) => ({ ...first, id: `m${i + 1}`, title: `Meeting ${i + 1}` })));
+    db.close();
     return fs.readFileSync(dbFile());
   }
 
   it('is used as it is when nothing is wrong', async () => {
     await withMeetings(3);
+    expect(fs.readdirSync(dir.path)).toEqual(['meetmind.db']);   // nothing else is left after closing
     const recover = vi.fn();
     const { db, problem } = await start({ recover });
     expect(problem).toBeNull();

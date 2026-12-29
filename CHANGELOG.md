@@ -14,7 +14,7 @@ Chronological log of notable changes to the project. Newest first. This is a hum
 
 ### Changed
 
-- **Faster saving and less memory**: MeetMind now saves only what changed instead of rewriting the file with all your meetings each time, using the SQLite built into Electron. Your file stays the same format, so 4.27.0 can still open it.
+- **Faster saving and less memory with many meetings**: MeetMind now saves only what changed instead of rewriting the file with all your meetings each time, using the SQLite built into Electron. Your file stays the same format, so 4.27.0 can still open it.
 - As a precaution, MeetMind keeps one copy of your meetings file from before this change (`meetmind-before-4.27.1.db` in its data folder) for 30 days. Until then it still holds meetings you delete, unless you use "Delete automatic backups" in Settings › Storage.
 - Development now requires Node.js 22.13 or newer.
 

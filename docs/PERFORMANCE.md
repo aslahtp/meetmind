@@ -108,18 +108,32 @@ slower (one cold 4.19.2 start took 22 s), dominated by disk reads.
 ### 5. Saving meetings
 
 Since 4.27.1 a change writes one row with Electron's built-in SQLite. Before, `sql.js` kept the whole
-database in memory and rewrote the whole file each time. Measured on 2026-12-29 in a Linux container,
-median of 15 to 40 saves, with 500 made-up meetings:
+database in memory and rewrote the whole file each time.
+
+Saving one change, database only, measured on 2026-12-29 on GitHub's CI machines (median of 25 saves
+of made-up meetings; a real computer's disk will differ):
+
+| | 20 meetings (1.3 MB), 4.27.0 | 4.27.1 | 500 meetings (33 MB), 4.27.0 | 4.27.1 |
+| --- | --- | --- | --- | --- |
+| Windows x64 | 12 ms | 16 ms | 204 ms | 16 ms |
+| macOS, Apple silicon | 5 ms | 5 ms | 68 ms | 5 ms |
+| Linux x64 | 4 ms | 1 ms | 151 ms | 1 ms |
+
+A save now takes the same time however many meetings there are. With only a few meetings on Windows
+it is slightly slower than before, because flushing to the disk is most of it. SQLite empties its
+journal after each save (`journal_mode = TRUNCATE`): deleting it instead took 24 to 27 ms on Windows
+and made no clear difference elsewhere.
+
+The whole app with 500 made-up meetings (37 MB file), in a Linux container, two runs of each
+(measured with the journal still being deleted):
 
 | | 4.27.0 | 4.27.1 |
 | --- | --- | --- |
-| Saving one change, database only (31 MB file) | 49 ms | 0.6 ms |
-| Renaming a meeting, from the window and back (37 MB file) | 56 to 59 ms | 8 to 10 ms |
-| Memory of the main process, window open (37 MB file) | 565 to 646 MB | 436 to 437 MB |
-| Memory of the whole app, window open (37 MB file) | 875 to 951 MB | 748 MB |
+| Renaming a meeting, from the window and back | 56 to 59 ms | 8 to 10 ms |
+| Memory of the main process, window open | 565 to 646 MB | 436 to 437 MB |
+| Memory of the whole app, window open | 875 to 951 MB | 748 MB |
 
-The flush to the disk takes longer on a slow drive; this has not been measured on Windows, macOS or a
-hard disk (the smoke test prints `saveMs` for each system in CI).
+App memory has not been measured on Windows or macOS. The smoke test prints `saveMs` for each system in CI.
 
 **Still open:** every change makes the window read all meetings with their full transcripts again
 (`sessions:list`). With many long meetings that is likely most of what remains; loading transcripts only when a

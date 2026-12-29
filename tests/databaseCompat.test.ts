@@ -70,6 +70,7 @@ it('writes a file 4.27.0 can open', async () => {
   await db.initialize();
   db.createSession({ id: 'a', title: TEXT, started_at: row.started_at } as NewSession);
   db.updateSession('a', { transcript: row.transcript, duration_seconds: 1799.5, status: 'complete' });
+  db.close();
   expect(fs.readdirSync(dir.path)).toEqual(['meetmind.db']);   // no second file an older version would ignore
   const old = new (await initSqlJs()).Database(fs.readFileSync(file()));
   expect(old.exec('PRAGMA quick_check')[0].values).toEqual([['ok']]);

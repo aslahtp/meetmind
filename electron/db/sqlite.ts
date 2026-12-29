@@ -24,10 +24,11 @@ export function openFile(file: string): Database {
   const sqlite: typeof import('node:sqlite') = require('node:sqlite');
   const db: DatabaseSync = new sqlite.DatabaseSync(file, { timeout: LOCK_WAIT_MS });
   try {
-    // One file, with a journal next to it only while saving. WAL would be faster still, but keeps
-    // recent changes in a second file, which older versions of MeetMind ignore, and doesn't work on
-    // network drives. fullfsync makes macOS write through the drive's cache; elsewhere it does nothing.
-    db.exec('PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL; PRAGMA fullfsync = ON');
+    // The classic journal, emptied after each save instead of deleted: creating and deleting a file
+    // takes a third of the time of a save on Windows. WAL would be faster still, but keeps recent
+    // changes in a second file, which older versions of MeetMind ignore, and doesn't work on network
+    // drives. fullfsync makes macOS write through the drive's cache; elsewhere it does nothing.
+    db.exec('PRAGMA journal_mode = TRUNCATE; PRAGMA synchronous = FULL; PRAGMA fullfsync = ON');
   } catch (err) {
     db.close();
     throw err;
@@ -49,7 +50,10 @@ export function openFile(file: string): Database {
         if (!wait) db.exec(`PRAGMA busy_timeout = ${LOCK_WAIT_MS}`);
       }
     },
-    close: () => db.close(),
+    close() {
+      try { db.exec('PRAGMA journal_mode = DELETE'); } catch { /* an empty journal stays, which is harmless */ }
+      db.close();
+    },
   };
 }
 

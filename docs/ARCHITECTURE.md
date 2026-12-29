@@ -862,7 +862,8 @@ shipped for it. Node 24 calls the module a release candidate, so `electron/db/sq
 file that uses it. Up to 4.27.0 the app used `sql.js`, which kept the database in memory and rewrote
 the whole file on every change; it is now a development dependency that tests files in both directions.
 
-**Saving.** Each change writes one row. The connection runs with `journal_mode = DELETE`,
+**Saving.** Each change writes one row. The connection runs with `journal_mode = TRUNCATE`
+(the journal is emptied after each save, as creating and deleting it is slow on Windows, and removed on close),
 `synchronous = FULL` and `fullfsync = ON` (macOS only: writes through the drive's cache), so a crash
 leaves the old version or the new one. WAL would be faster still, but keeps recent changes in a
 second file that older versions ignore, and doesn't work on network drives, where some computers keep the user folder.

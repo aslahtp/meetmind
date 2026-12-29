@@ -159,6 +159,10 @@ function setFileAside(file: string): string | null {
   // The journal first: left next to a new meetings file, it would be applied to that one.
   for (const suffix of ['-journal', '']) {
     if (!fs.existsSync(file + suffix)) continue;
+    if (suffix && fs.statSync(file + suffix).size === 0) {
+      fs.rmSync(file + suffix);   // SQLite empties it after each save
+      continue;
+    }
     renameWithRetries(file + suffix, setAside + suffix);
     moved = suffix === '';
   }
