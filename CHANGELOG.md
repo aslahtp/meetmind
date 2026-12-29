@@ -1,10 +1,22 @@
 ---
 tags: [meta, changelog]
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 # Changelog
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
+
+## [4.27.1] - 2026-12-29
+
+### Added
+
+- A message on every page when your latest changes can't be saved, for example because the disk is full, with the reason and a "Try again" button. MeetMind keeps the changes and keeps trying; before, only the log said so.
+
+### Changed
+
+- **Faster saving and less memory**: MeetMind now saves only what changed instead of rewriting the file with all your meetings each time, using the SQLite built into Electron. Your file stays the same format, so 4.27.0 can still open it.
+- As a precaution, MeetMind keeps one copy of your meetings file from before this change (`meetmind-before-4.27.1.db` in its data folder) for 30 days. Until then it still holds meetings you delete, unless you use "Delete automatic backups" in Settings › Storage.
+- Development now requires Node.js 22.13 or newer.
 
 ## [4.27.0] - 2026-12-28
 

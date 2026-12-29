@@ -171,7 +171,7 @@ const MARKDOWN_NOTES = {
   ].join('\n'),
 };
 
-// The app keeps sessions in <userData>/meetmind.db (sql.js). Main-process
+// The app keeps sessions in <userData>/meetmind.db (SQLite). Main-process
 // modules can't be required from electronApp.evaluate (process.mainModule is
 // undefined there), so the DB file is written before launch instead.
 async function seedProfile({ fresh }) {
@@ -180,26 +180,26 @@ async function seedProfile({ fresh }) {
   const dbPath = path.join(PROFILE, 'meetmind.db');
   if (fs.existsSync(dbPath)) return;
 
-  const initSqlJs = require(path.join(ROOT, 'node_modules/sql.js'));
-  const SQL = await initSqlJs();
-  const db = new SQL.Database();
-  db.run(`CREATE TABLE IF NOT EXISTS sessions (
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(dbPath);
+  db.exec(`CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT 'Untitled Meeting', meeting_url TEXT,
     started_at DATETIME, ended_at DATETIME, duration_seconds INTEGER, audio_path TEXT,
     transcript TEXT, notes TEXT, notion_page_url TEXT, status TEXT NOT NULL DEFAULT 'recording')`);
   const now = Date.now();
-  const add = (id, title, minsAgo, status, extra = {}) => db.run(
+  const add = (id, title, minsAgo, status, extra = {}) => db.prepare(
     'INSERT INTO sessions (id,title,meeting_url,started_at,ended_at,duration_seconds,transcript,notes,notion_page_url,status) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    [id, title, 'https://meet.google.com/abc-defg-hij',
+  ).run(
+      id, title, 'https://meet.google.com/abc-defg-hij',
       new Date(now - minsAgo * 60000).toISOString(), new Date(now - (minsAgo - 42) * 60000).toISOString(), 42 * 60 + 13,
-      extra.transcript || null, extra.notes || null, extra.notion_page_url || null, status],
+      extra.transcript || null, extra.notes || null, extra.notion_page_url || null, status,
   );
   add('demo-1', 'Q4 roadmap sync', 90, 'complete', { notes: JSON.stringify(NOTES), transcript: JSON.stringify(TRANSCRIPT), notion_page_url: 'https://notion.so/demo' });
   add('demo-2', 'Hiring panel debrief', 60 * 26, 'error');
   add('demo-3', 'Design review', 20, 'generating', { transcript: JSON.stringify(TRANSCRIPT) });
   add('demo-4', 'Weekly standup', 60 * 50, 'complete', { notes: JSON.stringify(MARKDOWN_NOTES), transcript: JSON.stringify(TRANSCRIPT) });
   add('demo-5', 'Mobile app launch review', 45, 'complete', { notes: JSON.stringify(LAUNCH_NOTES), transcript: JSON.stringify(LAUNCH_TRANSCRIPT), notion_page_url: 'https://notion.so/demo-launch' });
-  fs.writeFileSync(dbPath, Buffer.from(db.export()));
+  db.close();
 }
 
 // ── Launch + helpers ─────────────────────────────────────────────────────────

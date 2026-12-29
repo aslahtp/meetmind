@@ -107,18 +107,23 @@ slower (one cold 4.19.2 start took 22 s), dominated by disk reads.
 
 ### 5. Saving meetings
 
-Every change rewrites the whole meetings file. Since 4.27.0 it is written to a new file, flushed to
-the disk and swapped in, so that a crash can't damage it. Measured on 2026-12-28 in a Linux
-container, with 500 made-up meetings (31 MB), median of 15 saves:
+Since 4.27.1 a change writes one row with Electron's built-in SQLite. Before, `sql.js` kept the whole
+database in memory and rewrote the whole file each time. Measured on 2026-12-29 in a Linux container,
+median of 15 to 40 saves, with 500 made-up meetings:
 
-| Step | Time |
-| --- | --- |
-| Building the file in memory (as before) | 26 ms |
-| Writing over the old file (4.26.0) | 14 ms |
-| Writing, flushing and swapping (4.27.0) | 31 ms |
+| | 4.27.0 | 4.27.1 |
+| --- | --- | --- |
+| Saving one change, database only (31 MB file) | 49 ms | 0.6 ms |
+| Renaming a meeting, from the window and back (37 MB file) | 56 to 59 ms | 8 to 10 ms |
+| Memory of the main process, window open (37 MB file) | 565 to 646 MB | 436 to 437 MB |
+| Memory of the whole app, window open (37 MB file) | 875 to 951 MB | 748 MB |
 
-A save therefore takes about 57 ms instead of 40 ms at that size. A slow disk makes the flush take longer;
-this has not been measured on Windows or on a hard disk.
+The flush to the disk takes longer on a slow drive; this has not been measured on Windows, macOS or a
+hard disk (the smoke test prints `saveMs` for each system in CI).
+
+**Still open:** every change makes the window read all meetings with their full transcripts again
+(`sessions:list`). With many long meetings that is likely most of what remains; loading transcripts only when a
+meeting is opened or searched would avoid it.
 
 ### Real-world reference
 
