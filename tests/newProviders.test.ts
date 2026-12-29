@@ -103,6 +103,16 @@ describe('OpenAI-compatible note providers', () => {
     const { body } = await run('kimi', 'kimi-k3.1-pro', { moonshotApiKey: 'k', moonshotReasoningEffort: 'low' });
     expect(body.temperature).toBeUndefined();
     expect(body.reasoning_effort).toBe('low');
+    expect((await run('kimi', 'kimi-k3.1-pro', { moonshotApiKey: 'k', moonshotReasoningEffort: 'auto' })).body.reasoning_effort).toBeUndefined();
+  });
+
+  it('Kimi K3.2 Flash thinks at High unless told otherwise', async () => {
+    const effort = async (values: Record<string, string>) => (await run('kimi', 'kimi-k3.2-flash', { moonshotApiKey: 'k', ...values })).body;
+    expect((await effort({})).reasoning_effort).toBe('high');
+    expect((await effort({ moonshotReasoningEffort: 'auto' })).reasoning_effort).toBe('high');
+    expect((await effort({ moonshotReasoningEffort: 'low' })).reasoning_effort).toBe('low');
+    expect((await effort({ moonshotReasoningEffort: 'max' })).reasoning_effort).toBe('max');
+    expect((await effort({})).temperature).toBeUndefined();
   });
 
   it('Qwen turns thinking off in JSON mode and honours the setting otherwise', async () => {

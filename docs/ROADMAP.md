@@ -28,7 +28,6 @@ These have deadlines set by other companies. The dates come from the model descr
 
 | When | What | Effect in MeetMind |
 |---|---|---|
-| End of December 2026 | Kimi K2.6 retires | Still offered in `llm/kimi.ts`. Anyone who picked it will probably get errors until they choose another model. |
 | February 26, 2027 | OpenAI shuts down `gpt-4o-transcribe-diarize`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` and `whisper-1` ([OpenAI deprecations](https://developers.openai.com/api/docs/deprecations)) | The diarize model is the only OpenAI option here that labels speakers. OpenAI recommends `gpt-transcribe`, which the app describes as having no speaker labels. |
 | April 2027 | Mistral Large 3 and Voxtral Mini Transcribe 2 retire | Both are still offered as older models. |
 

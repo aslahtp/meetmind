@@ -6,6 +6,20 @@ updated: 2026-12-29
 
 Chronological log of notable changes to the project. Newest first. This is a human-curated log — not a mirror of `git log`.
 
+## [4.27.2] - 2026-12-29
+
+### Added
+
+- **Kimi K3.2 Flash**, Kimi's low-cost model for everyday work. With Reasoning effort on Auto it thinks at High, as Kimi recommends; pick Low or Max to change that.
+
+### Changed
+
+- **Dependencies**: Updated Electron to 44.13.3, koffi to 3.5.1, `@google/genai` to 3.12.0, `@google-cloud/storage` to 9.1.0, google-auth-library to 11.4.1, assemblyai to 4.44.1, ws to 8.23.4, lucide-react to 1.95.0 and remend to 1.5.2.
+
+### Fixed
+
+- **Kimi K2.6 is being retired by Kimi at the end of December 2026**, after which notes made with it would fail. If you use it, as your notes model or as the fallback, MeetMind now switches you to Kimi K3.2 Flash, which costs less per token.
+
 ## [4.27.1] - 2026-12-29
 
 ### Added

@@ -792,7 +792,8 @@ setting off nothing from the calendar is sent, not even a meeting title that cam
 - **xAI Grok** (`api.x.ai/v1`), **Mistral AI** (`api.mistral.ai/v1`, key shared with Voxtral;
   content arrays are flattened to their text parts), **DeepSeek** (`api.deepseek.com`),
   **Qwen** (Alibaba Cloud Model Studio `compatible-mode/v1`, `qwenRegion` Singapore / US /
-  Beijing; thinking is turned off in JSON mode), **Kimi** (`api.moonshot.ai/v1` or `.cn`),
+  Beijing; thinking is turned off in JSON mode), **Kimi** (`api.moonshot.ai/v1` or `.cn`;
+  `moonshotReasoningEffort`, where Auto sends `high` for K3.2 Flash),
   **GLM** (`api.z.ai/api/paas/v4` or `open.bigmodel.cn`, `zaiThinking`) and **MiniMax**
   (`api.minimax.io/v1` or `api.minimaxi.com/v1`, `<think>` output stripped): each a spec on
   `createOpenAICompatibleLLM()` with its curated models and, where the API has one, a
