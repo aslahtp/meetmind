@@ -274,6 +274,21 @@ db.onChange(() => {
   }, SESSIONS_CHANGED_DELAY_MS);
 });
 
+// A change that couldn't be written is kept in memory and tried again (db/sessions.ts). The window
+// says so on every page; without one on screen, a notification does.
+db.onSaveProblem((problem) => {
+  sendToRenderer('sessions:save-problem', problem);
+  if (!problem || isMainWindowVisible() || !Notification.isSupported()) return;
+  const toast = new Notification({
+    title: 'Your latest changes aren’t saved yet',
+    body: 'MeetMind keeps trying. Click to see what is wrong, and don’t quit until it is solved.',
+    icon: nativeImage.createFromPath(path.join(appRoot, 'assets/icons/icon.png')),
+  });
+  toast.on('click', () => focusMainWindow());
+  toast.on('failed', (_e, error) => logger.warn('Unsaved changes notification failed', { error }));
+  toast.show();
+});
+
 // The main window is disposable (window/main-window.ts): there may be none, or one still
 // loading. A message for a missing window is dropped, which is right for status events: a new
 // window reads the current state through app:state.
@@ -1430,6 +1445,7 @@ function registerIpcHandlers() {
     notesPreview: currentNotesPreview,
     view: getViewState(),
     recovery: store.get('recoveryNotice') ?? null,
+    saveProblem: db.getSaveProblem(),
   }));
   ipc.handle('app:recovery-seen', () => { store.delete('recoveryNotice'); });
 
@@ -1672,6 +1688,7 @@ function registerIpcHandlers() {
   ipc.handle('sessions:list', () => db.listSessions());
   // Cheap check before sessions:list, which copies every transcript to the renderer.
   ipc.handle('sessions:revision', () => db.getRevision());
+  ipc.handle('sessions:retry-saving', () => db.retrySaving());
 
   ipc.handle('session:get', (_e, id) => db.getSession(id));
 
@@ -2493,7 +2510,7 @@ app.whenReady().then(async () => {
       lastTrayUpdaterStatus = status;
       updateTrayMenu();
     },
-    isIdle: () => !backupJobs.isRunning() && isIdleForUpdate({
+    isIdle: () => !backupJobs.isRunning() && !db.getSaveProblem() && isIdleForUpdate({
       isRecording,
       activePipelines,
       activeMeeting: meetingDetector.activeMeeting(),
@@ -2598,6 +2615,9 @@ app.on('before-quit', () => {
   destroyCapture();
   logger.info('MeetMind shutting down');
 });
+
+// Last of all, as the steps above can still save something.
+app.on('quit', () => { db.close(); });
 
 // ── Calendar Event Poller ─────────────────────────────────────────────────────
 

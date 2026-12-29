@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { useMeetMind } from './harness';
 
@@ -148,5 +149,39 @@ describe('keeping meetings safe', () => {
     expect(backups()).toEqual([]);
     expect(copies()).toEqual([]);
     expect(await pc.sessions()).toHaveLength(2);
+  });
+
+  it('keeps a change it can’t save, says so, and saves it later', async () => {
+    const rename = (to: string) => pc.page().evaluate(([meeting, name]) => window.meetmind.sessions.rename(meeting, name), [id, to]);
+    // Another program in the middle of writing to the file, as a sync or backup tool could be.
+    const tool = new DatabaseSync(inProfile('meetmind.db'));
+    const savedTitle = () => tool.prepare('SELECT title FROM sessions WHERE id = ?').get(id)?.title;
+    const { title: before } = await pc.session(id);
+    tool.exec('BEGIN IMMEDIATE');
+    try {
+      await rename('Renamed while locked');
+      const bar = pc.page().getByRole('alert').filter({ hasText: 'Not saved yet' });
+      await bar.getByText(/Another program is using the file/).waitFor();
+      expect((await pc.session(id)).title).toBe('Renamed while locked');
+      expect(savedTitle()).toBe(before);
+      await pc.nav('Dashboard');
+      for (const theme of ['dark', 'light'] as const) {
+        await pc.page().evaluate((to) => document.documentElement.classList.toggle('dark', to === 'dark'), theme);
+        await pc.shot(`not-saved-${theme}`);
+      }
+      await pc.main().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isVisible())?.setSize(800, 600));
+      await pc.shot('not-saved-small');
+      await pc.main().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isVisible())?.setSize(1100, 720));
+      await bar.getByRole('button', { name: 'Try again' }).click();
+      await pc.page().waitForTimeout(1000);
+      expect(await bar.count()).toBe(1);
+
+      tool.exec('ROLLBACK');
+      await bar.getByRole('button', { name: 'Try again' }).click();
+      await expect.poll(() => bar.count()).toBe(0);
+      expect(savedTitle()).toBe('Renamed while locked');
+    } finally {
+      tool.close();
+    }
   });
 });

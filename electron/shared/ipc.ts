@@ -35,6 +35,7 @@ import type {
   Session,
   SessionAudioStatus,
   SpeakerNames,
+  SaveProblem,
 } from './session';
 import type { UpdaterActionResult, UpdaterState } from './updater';
 
@@ -233,6 +234,8 @@ export interface IpcInvokeMap {
   'sessions:list': Handler<[], Session[]>;
   /** Bumped on every database write; cheaper than `sessions:list`. */
   'sessions:revision': Handler<[], number>;
+  /** Tries again to write what couldn't be saved; true when everything is on the disk. */
+  'sessions:retry-saving': Handler<[], boolean>;
   'session:get': Handler<[id: string], Session | null>;
   'session:delete': Handler<[id: string], true>;
   'session:update-notes': Handler<[id: string, notes: Notes], Outcome<{ session: Session }>>;
@@ -361,6 +364,8 @@ export interface AppState {
   view: ViewState | null;
   /** Shown until the user closes it. */
   recovery: RecoveryNotice | null;
+  /** Set while changes to the meetings can't be written to the disk. */
+  saveProblem: SaveProblem | null;
 }
 
 /** A renderer error reported to the log (`renderer:error`). */
@@ -440,6 +445,8 @@ export interface IpcEventMap {
   'ws:extension-connected': { origin: string };
   'ws:recording-requested': { meetingUrl?: string; meetingTitle?: string };
   'sessions:changed': { revision: number };
+  /** Saving started to fail, or works again (null). */
+  'sessions:save-problem': SaveProblem | null;
   'updater:status': UpdaterState;
   'calendar:meeting-starting': CalendarEvent;
   'calendar:changed': void;
@@ -526,6 +533,7 @@ export interface Meetmind {
   sessions: {
     list: Invoke<'sessions:list'>;
     revision: Invoke<'sessions:revision'>;
+    retrySaving: Invoke<'sessions:retry-saving'>;
     get: Invoke<'session:get'>;
     delete: Invoke<'session:delete'>;
     updateNotes: Invoke<'session:update-notes'>;

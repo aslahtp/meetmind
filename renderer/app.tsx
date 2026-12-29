@@ -13,6 +13,7 @@ import type {
   EffectiveTheme,
   NotesPreview,
   RecoveryNotice,
+  SaveProblem,
   ProviderDescriptors,
   RecordingState,
   RendererConfig,
@@ -45,6 +46,7 @@ import { requestSettingsTab } from './lib/settingsTab';
 import { markScrollRestore, cancelScrollRestore } from './lib/scrollMemory';
 import LogsViewer from './components/LogsViewer';
 import RecordingBar from './components/RecordingBar';
+import SaveProblemBar from './components/SaveProblemBar';
 import RecoveryDialog from './components/RecoveryDialog';
 import { audioMeter } from './lib/audioMeter';
 import { isMac, isWindows } from './lib/os';
@@ -184,6 +186,7 @@ export default function App() {
   const [processing, setProcessing] = useState<ProcessingState | null>(null);
   const [notesPreview, setNotesPreview] = useState<NotesPreview | null>(null);  // the notes written so far, while the model streams
   const [recovery, setRecovery] = useState<RecoveryNotice | null>(null);  // the meetings file couldn't be used at startup
+  const [saveProblem, setSaveProblem] = useState<SaveProblem | null>(null);  // changes that aren't on the disk yet
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   // True once the state main holds (recording, processing, last page) has been applied.
@@ -321,6 +324,7 @@ export default function App() {
         }
         if (state?.notesPreview) setNotesPreview(state.notesPreview);
         setRecovery(state?.recovery ?? null);
+        setSaveProblem(state?.saveProblem ?? null);
         // Reopen on the page the previous window showed.
         const last = state?.view;
         if (last?.view === 'session' && last.sessionId) {
@@ -497,6 +501,8 @@ export default function App() {
       refreshSessions({ ifChanged: true });
     });
 
+    const unsubSaveProblem = window.meetmind.on('sessions:save-problem', setSaveProblem);
+
     const unsubUpdater = window.meetmind.on('updater:status', (status) => {
       setUpdaterState(status);
     });
@@ -523,6 +529,7 @@ export default function App() {
       unsubError?.();
       unsubCancelled?.();
       unsubSessionsChanged?.();
+      unsubSaveProblem?.();
       unsubUpdater?.();
       unsubFallback?.();
     };
@@ -670,6 +677,8 @@ export default function App() {
         {isRecording && (
           <RecordingBar recording={recording} onStop={stopRecording} onSetPaused={setRecordingPaused} />
         )}
+
+        {saveProblem && <SaveProblemBar problem={saveProblem} />}
 
         <main className="flex-1 min-h-0 overflow-hidden">
           {/* A page that throws shows a recovery message here; the top bar keeps working, and
