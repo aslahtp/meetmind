@@ -871,7 +871,8 @@ second file that older versions ignore, and doesn't work on network drives, wher
 no permission) waits in the `unsaved` map in `sessions.ts`. Reads, the list and the count include it, so the
 app carries on as if it were saved. It is tried again before the next change, every 30 seconds, on
 quit, and by "Try again" in the band every page shows meanwhile (`SaveProblemBar.tsx`; a system
-notification when no window is visible). An automatic update waits for it. Restoring a
+notification when no window is visible). Waiting for the file blocks the main process, so once it is
+known to be in use, new changes go straight to `unsaved` and only the retries wait. An automatic update waits for it. Restoring a
 backup is the exception: it fails as a whole and changes nothing.
 
 **At startup** the file is checked (`open-database.ts`: not empty, `PRAGMA quick_check`). Only

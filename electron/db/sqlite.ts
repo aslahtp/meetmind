@@ -10,8 +10,8 @@ export interface Database {
   get(sql: string, ...values: SqlValue[]): Row | null;
   all(sql: string, ...values: SqlValue[]): Row[];
   run(sql: string, ...values: SqlValue[]): void;
-  /** All of `work` is saved, or none of it. */
-  transaction(work: () => void): void;
+  /** All of `work` is saved, or none of it. `wait: false` fails at once when another program has the file. */
+  transaction(work: () => void, options?: { wait?: boolean }): void;
   close(): void;
 }
 
@@ -36,14 +36,17 @@ export function openFile(file: string): Database {
     get: (sql, ...values) => db.prepare(sql).get(...values) ?? null,
     all: (sql, ...values) => db.prepare(sql).all(...values),
     run: (sql, ...values) => { db.prepare(sql).run(...values); },
-    transaction(work) {
-      db.exec('BEGIN');
+    transaction(work, { wait = true } = {}) {
+      if (!wait) db.exec('PRAGMA busy_timeout = 0');
       try {
+        db.exec('BEGIN');
         work();
         db.exec('COMMIT');
       } catch (err) {
         try { db.exec('ROLLBACK'); } catch { /* SQLite already did, as it does when the disk is full */ }
         throw err;
+      } finally {
+        if (!wait) db.exec(`PRAGMA busy_timeout = ${LOCK_WAIT_MS}`);
       }
     },
     close: () => db.close(),

@@ -66,6 +66,11 @@ describe('the meetings file at startup', () => {
     return { db, problem: await db.initialize(options) };
   }
 
+  function removeFiles() {
+    current?.close();   // Windows doesn't delete a file that is open
+    for (const file of names()) fs.rmSync(path.join(dir.path, file));
+  }
+
   async function withMeetings(count = 40) {
     const { db } = await start();
     for (let i = 0; i < count; i++) {
@@ -98,7 +103,7 @@ describe('the meetings file at startup', () => {
     const { db: source } = await start();
     const saved = source.getSession('m1') as Session;
     for (const [name, bytes, reason] of damaged) {
-      for (const file of names()) fs.rmSync(path.join(dir.path, file));
+      removeFiles();
       fs.writeFileSync(dbFile(), bytes);
       const { db, problem } = await start({ recover: async () => [saved] });
       expect(problem?.reason, name).toBe(reason);
@@ -142,7 +147,7 @@ describe('the meetings file at startup', () => {
   it('never gets the journal of a file that is gone or was set aside', async () => {
     const good = await withMeetings(2);
     for (const rest of [null, good.subarray(0, good.length >> 1)]) {
-      for (const file of names()) fs.rmSync(path.join(dir.path, file));
+      removeFiles();
       if (rest) fs.writeFileSync(dbFile(), rest);
       fs.writeFileSync(`${dbFile()}-journal`, 'not a journal');
       await start();
@@ -165,6 +170,7 @@ describe('the meetings file at startup', () => {
     other.run('ROLLBACK');
     other.close();
     expect(crashed[0].equals(good)).toBe(false);
+    current?.close();
     fs.writeFileSync(dbFile(), crashed[0]);
     fs.writeFileSync(`${dbFile()}-journal`, crashed[1]);
     const { db, problem } = await start();

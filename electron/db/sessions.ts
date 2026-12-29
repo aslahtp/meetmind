@@ -102,11 +102,11 @@ function apply(d: Database, id: string, change: Change) {
 }
 
 /** Writes what is waiting. Returns the error when the file can't be written; it then keeps waiting. */
-function flush(): unknown {
+function flush({ wait = true } = {}): unknown {
   const d = ensureDb();
   if (unsaved.size === 0) return null;
   try {
-    d.transaction(() => { for (const [id, change] of unsaved) apply(d, id, change); });
+    d.transaction(() => { for (const [id, change] of unsaved) apply(d, id, change); }, { wait });
   } catch (err) {
     const reason = storageFailure(err);
     if (!reason) throw err;   // a mistake in the change itself: write() takes it back
@@ -134,7 +134,8 @@ function write(id: string, change: Change) {
   const before = unsaved.get(id);
   unsaved.set(id, combine(before, change));
   try {
-    flush();
+    // Waiting for the file blocks the app, so once it is known to be in use, only retries wait.
+    flush({ wait: problem?.reason !== 'in-use' });
   } catch (err) {
     if (before) unsaved.set(id, before);
     else unsaved.delete(id);

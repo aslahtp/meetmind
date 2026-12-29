@@ -57,11 +57,13 @@ describe('while another program has the file locked', () => {
     const seen: number[] = [];
     db.onChange((revision) => seen.push(revision));
     db.updateSession('a', { title: 'A2' });
+    const start = performance.now();
     db.updateSession('a', { status: 'complete' });
     db.deleteSession('b');
     db.updateSession('b', { title: 'Too late' });
     const created = db.createSession({ id: 'c', title: 'C', started_at: '2026-11-02T10:00:00.000Z' } as NewSession);
     db.updateSession('c', { transcript: JSON.stringify([{ speaker: 'S', text: 'Hi', start: 0, end: 1 }]) });
+    expect(performance.now() - start, 'only the first change waits for the file').toBeLessThan(1500);
 
     expect(created).toMatchObject({ id: 'c', title: 'C', status: 'recording', notes: null, pauses: [], ended_at: null });
     const shown = db.listSessions();
