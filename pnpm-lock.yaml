@@ -203,8 +203,8 @@ importers:
         specifier: ^2.3.0
         version: 2.3.0
       assemblyai:
-        specifier: ^4.44.1
-        version: 4.44.1
+        specifier: ^4.45.0
+        version: 4.45.0
       electron-store:
         specifier: ^8.2.0
         version: 8.2.0
@@ -224,8 +224,8 @@ importers:
         specifier: ^3.5.1
         version: 3.5.1
       lucide-react:
-        specifier: ^1.95.0
-        version: 1.95.0(@types/react@18.3.31)(react@18.3.1)
+        specifier: ^1.96.0
+        version: 1.96.0(@types/react@18.3.31)(react@18.3.1)
       partial-json:
         specifier: ^0.1.7
         version: 0.1.7
@@ -236,8 +236,8 @@ importers:
         specifier: ^4.0.1
         version: 4.0.1(supports-color@8.1.1)
       remend:
-        specifier: ^1.5.2
-        version: 1.5.2
+        specifier: ^1.5.3
+        version: 1.5.3
       uuid:
         specifier: ^14.0.0
         version: 14.0.3
@@ -1707,8 +1707,8 @@ packages:
     resolution: {integrity: sha512-S2s3aOytiKdFRdulw2qPE51MzjzVOisppcVv7jVFR+Kw0kxwvFrDcYA0h7Ndqbmj0HkMIXYWaoj7fli8kgx1eg==}
     engines: {node: '>=12.0.0'}
 
-  assemblyai@4.44.1:
-    resolution: {integrity: sha512-fzYolEqeVBNzB/4eW8/krFYej+l4awHpmKtzE/2d+Et/o6LSoeAuqAb7Ue50+bNojUq6CJ0LDA9oi9VSwOG7Ew==}
+  assemblyai@4.45.0:
+    resolution: {integrity: sha512-TZl93Pebvz0fUUfGYJOEf3KToHj/qfTu5TpcJ4TjsVf81kwLa/SZc0lrBvIzzg1giOmDZKzYJ70WnORyMa9D8Q==}
     engines: {node: '>=18'}
 
   assertion-error@2.0.1:
@@ -2924,8 +2924,8 @@ packages:
     resolution: {integrity: sha512-Jo6dJ04CmSjuznwJSS3pUeWmd/H0ffTlkXXgwZi+eq1UCmqQwCh+eLsYOYCwY991i2Fah4h1BEMCx4qThGbsiA==}
     engines: {node: '>=10'}
 
-  lucide-react@1.95.0:
-    resolution: {integrity: sha512-fPg1dm4dSJH0dxfjPSm08KfAXWxOm4p/uUJABiN4usg3fYueVD7pMkp7ndtHigv84aKGSTQFnpdN41f8cP0Bfg==}
+  lucide-react@1.96.0:
+    resolution: {integrity: sha512-ctA7nWIg+xWPGZZDZbvoQuwelmaE0jFLu4NDujKRCLvIH49gV7K/IC0ed+B45YeKo3Gxkd7cEnbups/9k07hhw==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -3558,8 +3558,8 @@ packages:
   remark-stringify@11.0.0:
     resolution: {integrity: sha512-1OSmLd3awB/t8qdoEOMazZkNsfVTeY4fTsgzcQFdXNq8ToTN4ZGwrMnlda4K6smTFKD+GRV6O48i6Z4iKgPPpw==}
 
-  remend@1.5.2:
-    resolution: {integrity: sha512-2WiKnYfBzVqBYDAKWjkJ1Fpb4RUpI7peLFGAj30RYDuBB9dlU0pQJCf9lVuijpVCWtDYTgg3c6cuwUqk53qRuw==}
+  remend@1.5.3:
+    resolution: {integrity: sha512-xoheGGccgQeXCZ9QxMOtew2R9SvYylVAbCQwSrWeNJrMpZ7FViSE/HPqZceDrVqXGs/NyBxTjLyyzCMpx/1oTw==}
 
   require-directory@2.1.1:
     resolution: {integrity: sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==}
@@ -5513,7 +5513,7 @@ snapshots:
       pvutils: 1.2.0
       tslib: 2.8.1
 
-  assemblyai@4.44.1:
+  assemblyai@4.45.0:
     dependencies:
       ws: 8.23.4
     transitivePeerDependencies:
@@ -7030,7 +7030,7 @@ snapshots:
     dependencies:
       yallist: 4.0.0
 
-  lucide-react@1.95.0(@types/react@18.3.31)(react@18.3.1):
+  lucide-react@1.96.0(@types/react@18.3.31)(react@18.3.1):
     dependencies:
       react: 18.3.1
     optionalDependencies:
@@ -7899,7 +7899,7 @@ snapshots:
       mdast-util-to-markdown: 2.1.2
       unified: 11.0.5
 
-  remend@1.5.2: {}
+  remend@1.5.3: {}
 
   require-directory@2.1.1: {}
 
